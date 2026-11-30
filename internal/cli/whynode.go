@@ -210,11 +210,11 @@ func loadNodeEvents(ctx context.Context, cs kubernetes.Interface, name string) m
 		sel += ",involvedObject.name=" + name
 	}
 	out := map[string][]events.Row{}
-	l, err := cs.CoreV1().Events(metav1.NamespaceAll).List(ctx, metav1.ListOptions{FieldSelector: sel})
+	l, err := readEvents(ctx, cs, metav1.NamespaceAll, sel, 0)
 	if err != nil {
 		return out
 	}
-	for _, e := range l.Items {
+	for _, e := range l.items {
 		out[e.InvolvedObject.Name] = append(out[e.InvolvedObject.Name], events.FromCore(e))
 	}
 	return out

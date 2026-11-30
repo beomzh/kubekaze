@@ -30,7 +30,7 @@ func TestFetchAndRenderAcrossNamespaces(t *testing.T) {
 		ev("b", "db", "Normal", "Pulled", "pulled image", 20*time.Minute),
 		ev("b", "db", "Warning", "Failed", "\x1b[2Jevil message", 1*time.Minute),
 	)
-	rows, _, err := fetchEvents(context.Background(), cs, []string{""}, "")
+	rows, _, _, err := fetchEvents(context.Background(), cs, []string{""}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

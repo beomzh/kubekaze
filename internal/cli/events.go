@@ -97,28 +97,38 @@ func splitNamespaces(s string) []string {
 	return out
 }
 
-// fetchEvents lists events from the given namespaces ("" = all).
-func fetchEvents(ctx context.Context, cs kubernetes.Interface, namespaces []string, fieldSelector string) ([]events.Row, string, error) {
-	var rows []events.Row
-	rv := ""
+// fetchEvents lists events from the given namespaces ("" = all). partial is
+// set when the server stopped serving pages before the end.
+func fetchEvents(ctx context.Context, cs kubernetes.Interface, namespaces []string, fieldSelector string) (rows []events.Row, rv string, partial bool, err error) {
 	for _, ns := range namespaces {
-		opts := metav1.ListOptions{FieldSelector: fieldSelector, Limit: 500}
-		for {
-			list, err := cs.CoreV1().Events(ns).List(ctx, opts)
-			if err != nil {
-				return nil, "", fmt.Errorf("listing events: %w", err)
+		l, err := readEvents(ctx, cs, ns, fieldSelector, 0)
+		if err != nil {
+			return nil, "", false, fmt.Errorf("listing events: %w", err)
+		}
+		for _, e := range l.items {
+			rows = append(rows, events.FromCore(e))
+		}
+		rv, partial = l.rv, partial || l.partial
+	}
+	return rows, rv, partial, nil
+}
+
+// serverSelector adds what the API server can filter on to fieldSelector. Only
+// a single known type is pushed down: the server compares case-sensitively,
+// while --type and --reason do not.
+func serverSelector(fieldSelector string, types []string) string {
+	if len(types) != 1 {
+		return fieldSelector
+	}
+	for _, known := range []string{"Warning", "Normal"} {
+		if strings.EqualFold(types[0], known) {
+			if fieldSelector != "" {
+				fieldSelector += ","
 			}
-			for _, e := range list.Items {
-				rows = append(rows, events.FromCore(e))
-			}
-			rv = list.ResourceVersion
-			if list.Continue == "" {
-				break
-			}
-			opts.Continue = list.Continue
+			return fieldSelector + "type=" + known
 		}
 	}
-	return rows, rv, nil
+	return fieldSelector
 }
 
 func (a *app) runEvents(ctx context.Context, f eventsFlags) error {
@@ -166,9 +176,13 @@ func (a *app) runEvents(ctx context.Context, f eventsFlags) error {
 	}
 	filter := events.Filter{Types: f.types, Reasons: f.reasons, Since: since, Now: time.Now(), Kind: kind, Name: name}
 
-	rows, rv, err := fetchEvents(ctx, cs, namespaces, fieldSel)
+	fieldSel = serverSelector(fieldSel, f.types)
+	rows, rv, partial, err := fetchEvents(ctx, cs, namespaces, fieldSel)
 	if err != nil {
 		return err
+	}
+	if partial {
+		fmt.Fprintln(a.err, a.pal.Yellow("note:"), "the cluster stopped serving the event list early (too slow or too many events): results are incomplete")
 	}
 	rows = filter.Apply(rows)
 	if !f.noCollapse {

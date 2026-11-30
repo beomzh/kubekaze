@@ -71,26 +71,45 @@ func summarizeNamespaces(ctx context.Context, cs kubernetes.Interface, names []s
 		}
 	}
 
-	evs, err := cs.CoreV1().Events(metav1.NamespaceAll).List(ctx, metav1.ListOptions{})
+	// Only warnings, a page at a time and capped: listing every event of every
+	// namespace in one response is hard on a struggling cluster.
+	evs, err := readEvents(ctx, cs, metav1.NamespaceAll, "type=Warning", maxSummaryEvents)
 	if err != nil {
 		res.Notes = append(res.Notes, "events not shown: "+listFailure("events", err))
 		for i := range res.Items {
 			res.Items[i].Warnings = -1
 		}
-	} else {
-		rows := make([]events.Row, 0, len(evs.Items))
-		for _, e := range evs.Items {
-			rows = append(rows, events.FromCore(e))
-		}
-		rows = events.Filter{Types: []string{"Warning"}, Since: warningWindow, Now: now}.Apply(rows)
-		for _, r := range events.Collapse(rows) {
-			if i, ok := idx[r.Namespace]; ok {
-				res.Items[i].Warnings++
+		return res
+	}
+	rows := make([]events.Row, 0, len(evs.items))
+	for _, e := range evs.items {
+		rows = append(rows, events.FromCore(e))
+	}
+	last := ""
+	if evs.partial && len(rows) > 0 {
+		last = rows[len(rows)-1].Namespace
+		res.Notes = append(res.Notes, fmt.Sprintf("too many warning events (stopped after %d): warning counts are shown only for namespaces read completely", len(rows)))
+		for i := range res.Items {
+			if !readCompletely(res.Items[i].Name, last) {
+				res.Items[i].Warnings = -1
 			}
+		}
+	}
+	rows = events.Filter{Types: []string{"Warning"}, Since: warningWindow, Now: now}.Apply(rows)
+	for _, r := range events.Collapse(rows) {
+		if i, ok := idx[r.Namespace]; ok && res.Items[i].Warnings >= 0 {
+			res.Items[i].Warnings++
 		}
 	}
 	return res
 }
+
+// maxSummaryEvents caps how many warning events the namespace summary reads.
+const maxSummaryEvents = 50000
+
+// readCompletely reports whether all events of ns came before the point where a
+// list ordered by "namespace/name" stopped, inside the namespace last.
+func readCompletely(ns, last string) bool { return ns+"/" < last+"/" }
 
 func listFailure(what string, err error) string {
 	if apierrors.IsForbidden(err) {

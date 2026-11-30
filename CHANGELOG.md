@@ -6,6 +6,13 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-11-30 (not released, no tag; ships with the next minor release, 0.4.0)
+
+### Changed
+- Events are read 500 at a time instead of in one response, which matters on clusters holding very many of them. The `ns` summary asks only for warnings and stops after 50000; if it stops, warning counts are shown only for namespaces read completely, with a note.
+- `events --type Warning` (or `Normal`) is filtered by the API server.
+- When the server expires a paged list on a slow cluster, what was read is shown with a note instead of failing.
+
 ## [0.3.2] - 2026-11-30 (not released, no tag; ships with the next minor release, 0.4.0)
 
 ### Fixed
