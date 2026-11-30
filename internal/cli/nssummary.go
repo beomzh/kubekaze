@@ -105,7 +105,7 @@ func summarizeNamespaces(ctx context.Context, cs kubernetes.Interface, names []s
 }
 
 // maxSummaryEvents caps how many warning events the namespace summary reads.
-const maxSummaryEvents = 20000
+const maxSummaryEvents = 50000
 
 // readCompletely reports whether all events of ns came before the point where a
 // list ordered by "namespace/name" stopped, inside the namespace last.
