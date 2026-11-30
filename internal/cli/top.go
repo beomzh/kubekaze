@@ -229,11 +229,21 @@ func (a *app) printTop(w io.Writer, s usage.Snapshot, f topFlags) {
 	if len(s.Nodes) > 0 {
 		fmt.Fprintln(w, a.pal.Bold("Nodes"))
 		var rows [][]cell
+		var unknown []string
 		for _, n := range s.Nodes {
+			if n.NoMetrics {
+				u := cell{text: "<unknown>", style: a.pal.Yellow}
+				rows = append(rows, []cell{plain(n.Name), u, u, u, u})
+				unknown = append(unknown, n.Name)
+				continue
+			}
 			rows = append(rows, []cell{plain(n.Name), plain(usage.FormatCPU(n.CPUMilli)), a.pctCell(n.CPUPercent),
 				plain(usage.FormatMem(n.MemBytes)), a.pctCell(n.MemPercent)})
 		}
 		table(w, []string{"NAME", "CPU", "CPU%", "MEMORY", "MEM%"}, rows)
+		if len(unknown) > 0 {
+			fmt.Fprintln(w, a.pal.Yellow(term.SafeText(fmt.Sprintf("No metrics for %d node(s): usage unknown. Check: kubekaze why node/%s", len(unknown), unknown[0]))))
+		}
 		fmt.Fprintln(w)
 	}
 	if len(s.Namespaces) > 0 {

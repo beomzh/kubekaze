@@ -22,7 +22,11 @@ type NodeEvidence struct {
 	// Restarts are the containers on the node that were restarted at least once,
 	// with when their last run ended.
 	Restarts []PodRestart
-	Now      time.Time
+	// UnapprovedCerts counts the node's kubelet serving certificate requests
+	// that wait for approval; OldestCert is when the oldest was made.
+	UnapprovedCerts int
+	OldestCert      time.Time
+	Now             time.Time
 }
 
 // PodRestart is a container that has been restarted: how often and when its
@@ -66,6 +70,8 @@ const (
 	// pastAfter is how long without a repeat turns a one-off node event (a
 	// restart burst, a reboot) into history instead of a current problem.
 	pastAfter = 24 * time.Hour
+	// certWait is how long a certificate request may wait before it is a problem.
+	certWait = 10 * time.Minute
 	// manyRestarts is the restart count from which a container is called a frequent restarter.
 	manyRestarts = 10
 )
@@ -176,6 +182,13 @@ func DiagnoseNode(ev NodeEvidence) []Cause {
 		case "NodeNotReady":
 			add(Cause{Title: "The node changed to NotReady", Score: 65, Evidence: []string{evLine(r)}})
 		}
+	}
+
+	// a request is approved within seconds where that is automatic
+	if ev.UnapprovedCerts > 0 && ev.Now.Sub(ev.OldestCert) > certWait {
+		add(Cause{Title: "The kubelet's serving certificate requests are not approved", Score: 80,
+			Evidence: []string{fmt.Sprintf("%d pending kubernetes.io/kubelet-serving request(s) from this node, the oldest %s old", ev.UnapprovedCerts, events.Age(ev.Now.Sub(ev.OldestCert)))},
+			Hint:     "Without a serving certificate, logs, exec and metrics (top) fail for this node. Check who asks (`kubectl get csr`), then approve: `kubectl certificate approve <name>`. If they pile up again, the cluster does not approve this node's requests automatically."})
 	}
 
 	if c := nodeStorageCause(ev.BadPods); c != nil {

@@ -216,7 +216,7 @@ func TestPastBurstKeepsNodeHealthyButMentionsIt(t *testing.T) {
 				LastTerminationState: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{FinishedAt: end, ExitCode: 255, Reason: "Unknown"}}}},
 		}})
 	}
-	r := nodeReportFor(n, nil, pods, time.Now())
+	r := nodeReportFor(n, nil, pods, certRequests{}, time.Now())
 	if !r.Healthy {
 		t.Fatalf("a past event must not make the node unhealthy: %+v", r.Causes)
 	}
