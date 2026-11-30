@@ -404,21 +404,37 @@ func exitText(r PodRestart) string {
 // back it (static pods are named <component>-<node>).
 var controlPlanePrefixes = []string{"kube-apiserver-", "kube-controller-manager-", "kube-scheduler-", "cloud-controller-manager-", "etcd-"}
 
-// controlPlaneBurst reports whether a burst is a control plane event: at least
-// two control plane components, and nothing outside the system namespaces.
+// controlPlaneBurst reports whether a burst is a control plane event. Nothing
+// outside the system namespaces may be involved, and either two core
+// components restarted or most of the pods are components that elect a leader
+// (operators and controllers, as on OpenShift). When most containers ended with
+// exit 255 it was a reboot instead.
 func controlPlaneBurst(rs []PodRestart) bool {
-	cp := map[string]bool{}
+	core := map[string]bool{}
+	elects := map[string]bool{}
+	killed := 0
 	for _, r := range rs {
 		if r.Namespace != "kube-system" && !strings.HasPrefix(r.Namespace, "openshift-") {
 			return false
 		}
+		if r.ExitCode == 255 {
+			killed++
+		}
+		key := r.Namespace + "/" + r.Pod
 		for _, p := range controlPlanePrefixes {
 			if strings.HasPrefix(r.Pod, p) {
-				cp[r.Pod] = true
+				core[key] = true
+				elects[key] = true
 			}
 		}
+		if strings.Contains(r.Pod, "operator") || strings.Contains(r.Pod, "controller") {
+			elects[key] = true
+		}
 	}
-	return len(cp) >= 2
+	if 2*killed > len(rs) {
+		return false
+	}
+	return len(core) >= 2 || (len(elects) >= 3 && 2*len(elects) > distinctPods(rs))
 }
 
 // nodeStorageCause reports a failing container storage seen through the pods of

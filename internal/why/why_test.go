@@ -163,3 +163,24 @@ func TestShorten(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestLeaderElectionLossIsNotAnApplicationFault(t *testing.T) {
+	p := podWith(corev1.ContainerStatus{Name: "kcm", RestartCount: 4199,
+		State:                corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}},
+		LastTerminationState: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Reason: "Error"}}})
+	logs := []string{
+		`E1130 08:38:08.545047 1 leaderelection.go:436] error retrieving resource lock kube-system/kube-controller-manager: context deadline exceeded`,
+		`I1130 08:38:08.545141 1 leaderelection.go:297] failed to renew lease kube-system/kube-controller-manager: context deadline exceeded`,
+		`E1130 08:38:08.545566 1 controllermanager.go:373] "leaderelection lost"`,
+	}
+	causes := Diagnose(Evidence{Pod: p, LogTail: logs, LogContainer: "kcm", Now: now})
+	c := top(t, causes)
+	if !strings.Contains(c.Title, "leader lease") || !strings.Contains(c.Title, "API server") || !strings.Contains(c.Hint, "etcd") {
+		t.Fatalf("got %+v", c)
+	}
+	for _, other := range causes {
+		if strings.Contains(other.Title, "exits with an error") || strings.Contains(other.Title, "CrashLoopBackOff") {
+			t.Errorf("generic cause should be replaced: %+v", other)
+		}
+	}
+}
