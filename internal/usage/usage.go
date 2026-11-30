@@ -57,6 +57,9 @@ type Node struct {
 	MemBytes      int64   `json:"memoryBytes"`
 	MemAllocBytes int64   `json:"memoryAllocatableBytes"`
 	MemPercent    float64 `json:"memoryPercent"`
+	// NoMetrics marks a node the metrics API returned nothing for; its usage
+	// is unknown, not zero.
+	NoMetrics bool `json:"noMetrics,omitempty"`
 }
 
 // Pod is one pod's usage against its requests and limits (0 = not set).
@@ -141,7 +144,22 @@ func Nodes(metrics []byte, nodes []corev1.Node) ([]Node, error) {
 		n.MemPercent = pct(m, n.MemAllocBytes)
 		out = append(out, n)
 	}
+	// A node without metrics usually has a problem: show it instead of letting
+	// it vanish from the table.
+	measured := map[string]bool{}
+	for _, n := range out {
+		measured[n.Name] = true
+	}
+	for _, n := range nodes {
+		if !measured[n.Name] {
+			out = append(out, Node{Name: n.Name, CPUAllocMilli: n.Status.Allocatable.Cpu().MilliValue(),
+				MemAllocBytes: n.Status.Allocatable.Memory().Value(), NoMetrics: true})
+		}
+	}
 	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].NoMetrics != out[j].NoMetrics {
+			return out[i].NoMetrics
+		}
 		hi, hj := maxf(out[i].CPUPercent, out[i].MemPercent), maxf(out[j].CPUPercent, out[j].MemPercent)
 		if hi != hj {
 			return hi > hj

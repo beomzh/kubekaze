@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	certificatesv1 "k8s.io/api/certificates/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -74,7 +75,7 @@ func isAllNodes(ref string) bool {
 }
 
 // nodeReportFor builds the report of one node from data that was already loaded.
-func nodeReportFor(n *corev1.Node, evs []events.Row, pods []corev1.Pod, now time.Time) *nodeReport {
+func nodeReportFor(n *corev1.Node, evs []events.Row, pods []corev1.Pod, certs certRequests, now time.Time) *nodeReport {
 	r := &nodeReport{
 		Node: n.Name, Status: nodeStatus(n, now), Age: events.Age(now.Sub(n.CreationTimestamp.Time)),
 		Kubelet: n.Status.NodeInfo.KubeletVersion, Pods: len(pods),
@@ -123,9 +124,53 @@ func nodeReportFor(n *corev1.Node, evs []events.Row, pods []corev1.Pod, now time
 			}
 		}
 	}
-	r.Causes = why.DiagnoseNode(why.NodeEvidence{Node: n, Events: r.Events, BadPods: bad, Restarts: restarts, Now: now})
+	r.Causes = why.DiagnoseNode(why.NodeEvidence{Node: n, Events: r.Events, BadPods: bad, Restarts: restarts,
+		UnapprovedCerts: certs.pending, OldestCert: certs.oldest, Now: now})
 	r.Healthy = len(currentCauses(r.Causes)) == 0
 	return r
+}
+
+// certRequests are one node's unanswered kubelet serving certificate requests.
+type certRequests struct {
+	pending int
+	oldest  time.Time
+}
+
+// loadCertRequests returns unanswered requests by node name. Users who may not
+// list certificate requests simply get no such cause.
+func loadCertRequests(ctx context.Context, cs kubernetes.Interface) map[string]certRequests {
+	out := map[string]certRequests{}
+	l, err := cs.CertificatesV1().CertificateSigningRequests().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return out
+	}
+	// a node with a request approved after its pending ones has its certificate
+	approved := map[string]time.Time{}
+	for _, r := range l.Items {
+		node, ok := strings.CutPrefix(r.Spec.Username, "system:node:")
+		if !ok || r.Spec.SignerName != certificatesv1.KubeletServingSignerName {
+			continue
+		}
+		for _, cond := range r.Status.Conditions {
+			if cond.Type == certificatesv1.CertificateApproved && r.CreationTimestamp.Time.After(approved[node]) {
+				approved[node] = r.CreationTimestamp.Time
+			}
+		}
+	}
+	for _, r := range l.Items {
+		node, ok := strings.CutPrefix(r.Spec.Username, "system:node:")
+		at := r.CreationTimestamp.Time
+		if !ok || r.Spec.SignerName != certificatesv1.KubeletServingSignerName || len(r.Status.Conditions) > 0 || at.Before(approved[node]) {
+			continue
+		}
+		c := out[node]
+		c.pending++
+		if c.oldest.IsZero() || at.Before(c.oldest) {
+			c.oldest = at
+		}
+		out[node] = c
+	}
+	return out
 }
 
 // failureMessage returns why a container of the pod is not running, preferring
@@ -239,7 +284,7 @@ func (a *app) whyNode(ctx context.Context, cs kubernetes.Interface, name string)
 	if pl, err := cs.CoreV1().Pods(metav1.NamespaceAll).List(ctx, metav1.ListOptions{FieldSelector: "spec.nodeName=" + name}); err == nil {
 		pods = pl.Items
 	}
-	reports := []*nodeReport{nodeReportFor(n, loadNodeEvents(ctx, cs, name)[name], pods, time.Now())}
+	reports := []*nodeReport{nodeReportFor(n, loadNodeEvents(ctx, cs, name)[name], pods, loadCertRequests(ctx, cs)[name], time.Now())}
 	if err := a.emitNodeReports(reports, true); err != nil {
 		return err
 	}
@@ -265,11 +310,12 @@ func (a *app) whyAllNodes(ctx context.Context, cs kubernetes.Interface) error {
 		}
 	}
 	evs := loadNodeEvents(ctx, cs, "")
+	certs := loadCertRequests(ctx, cs)
 	now := time.Now()
 	reports := make([]*nodeReport, 0, len(nl.Items))
 	for i := range nl.Items {
 		n := &nl.Items[i]
-		reports = append(reports, nodeReportFor(n, evs[n.Name], byNode[n.Name], now))
+		reports = append(reports, nodeReportFor(n, evs[n.Name], byNode[n.Name], certs[n.Name], now))
 	}
 	sort.SliceStable(reports, func(i, j int) bool {
 		if reports[i].Healthy != reports[j].Healthy {

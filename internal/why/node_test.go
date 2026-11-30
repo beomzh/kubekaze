@@ -254,3 +254,13 @@ func TestOneReadOnlyVolumeIsNotANodeStorageFailure(t *testing.T) {
 		t.Errorf("got %+v", c)
 	}
 }
+
+func TestUnapprovedServingCertificates(t *testing.T) {
+	c := top(t, DiagnoseNode(NodeEvidence{Node: node(healthyReady()), UnapprovedCerts: 672, OldestCert: now.Add(-6 * 24 * time.Hour), Now: now}))
+	if !strings.Contains(c.Title, "not approved") || !strings.Contains(c.Hint, "certificate approve") {
+		t.Errorf("%+v", c)
+	}
+	if c := DiagnoseNode(NodeEvidence{Node: node(healthyReady()), UnapprovedCerts: 1, OldestCert: now.Add(-time.Minute), Now: now}); c != nil {
+		t.Errorf("a fresh request is normal: %+v", c)
+	}
+}

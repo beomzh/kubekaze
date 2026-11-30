@@ -6,6 +6,14 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-30 (not released, no tag; ships with the next minor release, 0.4.0)
+
+### Fixed
+- `top`: a node the metrics API returns nothing for was silently left out of the table. It is now listed first as `<unknown>`, with what to check next (`"noMetrics": true` in `-o json`).
+
+### Added
+- `why node` / `why nodes`: kubelet serving certificate requests waiting for approval for more than 10 minutes are reported as the cause of failing logs, exec and metrics for that node.
+
 ## [0.3.0] - 2026-11-27
 
 Headline: `kubekaze changes`, what changed just before it broke. Includes everything from the unreleased 0.2.1 to 0.2.5.
