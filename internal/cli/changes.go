@@ -123,7 +123,7 @@ func loadChanges(ctx context.Context, cs kubernetes.Interface, ns string) (chang
 	run("events", func() error {
 		var all []events.Row
 		for _, reason := range []string{"ScalingReplicaSet", "SuccessfulRescale"} {
-			rows, _, err := fetchEvents(ctx, cs, []string{ns}, "reason="+reason)
+			rows, _, _, err := fetchEvents(ctx, cs, []string{ns}, "reason="+reason)
 			if err != nil {
 				return err
 			}

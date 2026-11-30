@@ -179,7 +179,7 @@ func (a *app) buildWhy(ctx context.Context, cs kubernetes.Interface, pod *corev1
 		r.Containers = append(r.Containers, v)
 	}
 
-	evRows, _, err := fetchEvents(ctx, cs, []string{pod.Namespace}, "involvedObject.name="+pod.Name)
+	evRows, _, _, err := fetchEvents(ctx, cs, []string{pod.Namespace}, "involvedObject.name="+pod.Name)
 	if err == nil {
 		evRows = events.Filter{Kind: "pod", Name: pod.Name}.Apply(evRows)
 		evRows = events.Collapse(evRows)
