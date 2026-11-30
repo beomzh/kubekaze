@@ -264,3 +264,28 @@ func TestUnapprovedServingCertificates(t *testing.T) {
 		t.Errorf("a fresh request is normal: %+v", c)
 	}
 }
+
+func TestOperatorBurstIsControlPlaneButRebootIsNot(t *testing.T) {
+	mk := func(exit int32, names ...string) []PodRestart {
+		var rs []PodRestart
+		for _, n := range names {
+			r := restartAt("openshift-x", n, 1, time.Hour)
+			r.ExitCode = exit
+			rs = append(rs, r)
+		}
+		return rs
+	}
+	ops := []string{"storage-migrator-operator-1", "csi-snapshot-controller-operator-2", "kube-apiserver-n1", "controller-manager-3", "image-registry-operator-4"}
+	if !controlPlaneBurst(mk(0, ops...)) {
+		t.Error("operators restarting together should be a control plane event")
+	}
+	if controlPlaneBurst(mk(255, ops...)) {
+		t.Error("exit 255 everywhere points at a reboot")
+	}
+	if !controlPlaneBurst(append(mk(0, ops...), mk(255, "machine-api-operator-9")...)) {
+		t.Error("a single exit 255 among many must not rule it out")
+	}
+	if controlPlaneBurst(mk(0, "ovnkube-node-1", "dns-default-2", "node-ca-3", "tuned-4", "one-operator-5")) {
+		t.Error("node agents restarting is not a control plane event")
+	}
+}

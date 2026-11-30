@@ -52,6 +52,11 @@ func Diagnose(ev Evidence) []Cause {
 	add := func(c Cause) { causes = append(causes, c) }
 	st := podstatus.Of(p)
 
+	// A lost leader lease explains the exit better than the exit code does.
+	if c := leaderLost(ev); c != nil {
+		add(*c)
+	}
+
 	// Terminated reasons and exit codes, current and last.
 	for _, cs := range p.Status.ContainerStatuses {
 		for _, t := range []*corev1.ContainerStateTerminated{cs.State.Terminated, cs.LastTerminationState.Terminated} {
@@ -74,7 +79,7 @@ func Diagnose(ev Evidence) []Cause {
 					Evidence: []string{"exit code 137 without an OOMKilled reason"},
 					Hint:     "Often a failing liveness probe, node memory pressure, or a manual kill. Check the probe events below.",
 				})
-			case t.ExitCode != 0 && t.Reason != "Completed":
+			case t.ExitCode != 0 && t.Reason != "Completed" && !(cs.Name == ev.LogContainer && has(causes, "leader lease")):
 				add(Cause{
 					Title:    fmt.Sprintf("Container %q exits with an error (exit code %d)", cs.Name, t.ExitCode),
 					Score:    80,
@@ -99,7 +104,7 @@ func Diagnose(ev Evidence) []Cause {
 					Hint:     "Check that every referenced ConfigMap/Secret and key exists in this namespace.",
 				})
 			case "CrashLoopBackOff":
-				if !has(causes, "exits with an error", "OOMKilled", "SIGKILL") {
+				if !has(causes, "exits with an error", "OOMKilled", "SIGKILL", "leader lease") {
 					add(Cause{Title: "The container keeps crashing (CrashLoopBackOff)", Score: 70,
 						Evidence: append([]string{"waiting reason: CrashLoopBackOff"}, logsOf(ev, cs.Name)...),
 						Hint:     "See the previous container's logs for the crash reason."})
@@ -285,6 +290,44 @@ func logsOf(ev Evidence, container string) []string {
 		return nil
 	}
 	return tail(ev.LogTail, 3)
+}
+
+// leaderLost recognises a program that stopped because it could not renew its
+// leader lease, from the log of the container it was read from.
+func leaderLost(ev Evidence) *Cause {
+	if ev.LogContainer == "" {
+		return nil
+	}
+	lost, unreachable := false, false
+	var quoted []string
+	for _, line := range ev.LogTail {
+		low := strings.ToLower(line)
+		isLost := strings.Contains(low, "leaderelection lost") || strings.Contains(low, "leader election lost") ||
+			strings.Contains(low, "failed to renew lease") || strings.Contains(low, "lost leader lease")
+		isLease := isLost || strings.Contains(low, "resource lock") || strings.Contains(low, "/leases/")
+		if !isLease {
+			continue
+		}
+		lost = lost || isLost
+		if strings.Contains(low, "deadline exceeded") || strings.Contains(low, "timeout") || strings.Contains(low, "timed out") ||
+			strings.Contains(low, "connection refused") || strings.Contains(low, "unexpected eof") {
+			unreachable = true
+		}
+		quoted = append(quoted, Shorten(line, maxEvidence))
+	}
+	if !lost {
+		return nil
+	}
+	title := fmt.Sprintf("Container %q stopped because it lost its leader lease", ev.LogContainer)
+	if unreachable {
+		title += ": the API server did not answer in time"
+	}
+	return &Cause{
+		Title:    title,
+		Score:    88,
+		Evidence: tail(quoted, 3),
+		Hint:     "The program exits on purpose when it cannot renew its lease, so the problem is usually not in this pod. Check the API server and etcd (slow disk, \"took too long\", leader changes) and the network to the API endpoint. Failing probes here are likely a consequence.",
+	}
 }
 
 // storageFailure reports whether a container-runtime error says the node's

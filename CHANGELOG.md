@@ -6,6 +6,13 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-11-30 (not released, no tag; ships with the next minor release, 0.4.0)
+
+### Fixed
+- `why <pod>`: a container that exited because it lost its leader lease was called an application error. It is now reported as such, with the API server and etcd to check, using the container's log.
+- `why <pod>`: in a pod with several containers, the log was read from the first container that had ever restarted. It is now read from the one that is failing (not ready, then most recently ended).
+- `why node`: a burst of restarting operators and controllers (as on OpenShift) now gets the API server / etcd hint instead of "pods that have nothing to do with each other".
+
 ## [0.3.1] - 2026-11-30 (not released, no tag; ships with the next minor release, 0.4.0)
 
 ### Fixed

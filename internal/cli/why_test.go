@@ -56,3 +56,17 @@ func TestWhyHealthyPod(t *testing.T) {
 		t.Fatalf("healthy pod reported unhealthy: %+v %v", r, err)
 	}
 }
+
+func TestFailingContainerIsTheOneDownNowNotTheFirstRestarted(t *testing.T) {
+	end := func(ago time.Duration) corev1.ContainerState {
+		return corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{FinishedAt: metav1.NewTime(time.Now().Add(-ago))}}
+	}
+	got := failingContainer([]corev1.ContainerStatus{
+		{Name: "policy", Ready: true, RestartCount: 65, LastTerminationState: end(15 * time.Hour)},
+		{Name: "manager", Ready: false, RestartCount: 4199, LastTerminationState: end(time.Minute)},
+		{Name: "quiet", Ready: true},
+	})
+	if got == nil || got.Name != "manager" {
+		t.Fatalf("got %+v", got)
+	}
+}
