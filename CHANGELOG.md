@@ -6,40 +6,26 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
-## [0.3.5] - 2026-12-01 (not released, no tag; ships with the next minor release, 0.4.0)
+## [0.4.0] - 2026-12-01
+
+Headline: more accurate diagnosis of dead pods and struggling clusters, found on a real OpenShift cluster. Includes everything from the unreleased 0.3.1 to 0.3.5.
+
+### Added
+- `why node` / `why nodes`: kubelet serving certificate requests waiting for approval for more than 10 minutes are reported as the cause of failing logs, exec and metrics for that node.
 
 ### Changed
 - `why <pod>`: the log lines quoted as evidence are now the ones that report a problem (error, fatal, panic, denied, ...) found in the last 200 lines, not simply the last three; long lines are cut. "Last log lines" still shows `--log-lines` lines.
-
-## [0.3.4] - 2026-12-01 (not released, no tag; ships with the next minor release, 0.4.0)
-
-### Fixed
-- `why <pod>`: an init container that ended with an error (`Init:Error`) got no suspected cause at all, and one in a crash loop did not show its exit code. Both are now explained, with the init container's log.
-
-### Changed
 - `why <pod>`: exit codes 126, 127, 128, 134, 139, 143 and 255/Unknown say what they usually mean and what to check, instead of "the application fails on its own". A container restarting after exit code 0 is reported as a program that ends by itself. The runtime's termination message is quoted when there is one.
-
-## [0.3.3] - 2026-11-30 (not released, no tag; ships with the next minor release, 0.4.0)
-
-### Changed
 - Events are read 500 at a time instead of in one response, which matters on clusters holding very many of them. The `ns` summary asks only for warnings and stops after 50000; if it stops, warning counts are shown only for namespaces read completely, with a note.
 - `events --type Warning` (or `Normal`) is filtered by the API server.
 - When the server expires a paged list on a slow cluster, what was read is shown with a note instead of failing.
 
-## [0.3.2] - 2026-11-30 (not released, no tag; ships with the next minor release, 0.4.0)
-
 ### Fixed
+- `why <pod>`: an init container that ended with an error (`Init:Error`) got no suspected cause at all, and one in a crash loop did not show its exit code. Both are now explained, with the init container's log.
 - `why <pod>`: a container that exited because it lost its leader lease was called an application error. It is now reported as such, with the API server and etcd to check, using the container's log.
 - `why <pod>`: in a pod with several containers, the log was read from the first container that had ever restarted. It is now read from the one that is failing (not ready, then most recently ended).
 - `why node`: a burst of restarting operators and controllers (as on OpenShift) now gets the API server / etcd hint instead of "pods that have nothing to do with each other".
-
-## [0.3.1] - 2026-11-30 (not released, no tag; ships with the next minor release, 0.4.0)
-
-### Fixed
 - `top`: a node the metrics API returns nothing for was silently left out of the table. It is now listed first as `<unknown>`, with what to check next (`"noMetrics": true` in `-o json`).
-
-### Added
-- `why node` / `why nodes`: kubelet serving certificate requests waiting for approval for more than 10 minutes are reported as the cause of failing logs, exec and metrics for that node.
 
 ## [0.3.0] - 2026-11-27
 
