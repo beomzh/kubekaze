@@ -6,6 +6,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-01 (not released, no tag; ships with the next minor release, 0.4.0)
+
+### Changed
+- `why <pod>`: the log lines quoted as evidence are now the ones that report a problem (error, fatal, panic, denied, ...) found in the last 200 lines, not simply the last three; long lines are cut. "Last log lines" still shows `--log-lines` lines.
+
 ## [0.3.4] - 2026-12-01 (not released, no tag; ships with the next minor release, 0.4.0)
 
 ### Fixed

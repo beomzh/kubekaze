@@ -220,3 +220,25 @@ func TestInitContainerFailuresAreDiagnosed(t *testing.T) {
 		}
 	}
 }
+
+func TestEvidencePrefersErrorLinesOverTheLastLines(t *testing.T) {
+	logs := []string{
+		`I1201 06:47:00 main.go:1] "starting"`,
+		`E1201 06:47:01 main.go:2] "cannot load certificate" err="no such file"`,
+		`I1201 06:47:02 certlog.go:155] "watching certificate directory"`,
+		`I1201 06:47:03 certlog.go:155] "watching certificate directory"`,
+		`I1201 06:47:04 certlog.go:155] "watching certificate directory"`,
+		`I1201 06:47:05 main.go:346] "Adding certificate watcher"`,
+	}
+	got := errorLines(logs, 3)
+	if len(got) != 1 || !strings.Contains(got[0], "cannot load certificate") {
+		t.Fatalf("got %q", got)
+	}
+	plain := []string{"a", "b", "c", "d"}
+	if got := errorLines(plain, 3); strings.Join(got, "") != "bcd" {
+		t.Errorf("without errors the last lines: %q", got)
+	}
+	if got := errorLines([]string{"error " + strings.Repeat("x", 900)}, 3); len([]rune(got[0])) > maxEvidence+1 {
+		t.Errorf("long line not cut: %d", len([]rune(got[0])))
+	}
+}
