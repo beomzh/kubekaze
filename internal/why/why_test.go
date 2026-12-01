@@ -184,3 +184,39 @@ func TestLeaderElectionLossIsNotAnApplicationFault(t *testing.T) {
 		}
 	}
 }
+
+func TestExitCodesAreExplained(t *testing.T) {
+	loop := corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}}
+	for _, c := range []struct {
+		code         int32
+		reason, want string
+	}{
+		{126, "ContainerCannotRun", "could not be executed"}, {127, "StartError", "not found"}, {128, "StartError", "could not be started"},
+		{134, "Error", "SIGABRT"}, {139, "Error", "segmentation"}, {143, "Error", "SIGTERM"}, {255, "Unknown", "lost track"},
+		{1, "Error", "exit code 1"}, {0, "Completed", "finishes successfully"},
+	} {
+		p := podWith(corev1.ContainerStatus{Name: "app", RestartCount: 3, State: loop,
+			LastTerminationState: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: c.code, Reason: c.reason}}})
+		causes := Diagnose(Evidence{Pod: p, Now: now})
+		if got := top(t, causes); !strings.Contains(got.Title, c.want) || len(causes) != 1 {
+			t.Errorf("exit %d: %+v", c.code, causes)
+		}
+	}
+}
+
+func TestInitContainerFailuresAreDiagnosed(t *testing.T) {
+	failed := corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 2, Reason: "Error"}}
+	for name, st := range map[string]corev1.ContainerStatus{
+		"terminated": {Name: "migrate", State: failed},
+		"crashloop":  {Name: "migrate", RestartCount: 4, LastTerminationState: failed, State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}}},
+	} {
+		p := podWith(corev1.ContainerStatus{Name: "app", State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "PodInitializing"}}})
+		p.Status.Phase = corev1.PodPending
+		p.Status.InitContainerStatuses = []corev1.ContainerStatus{st}
+		causes := Diagnose(Evidence{Pod: p, LogTail: []string{"no such table"}, LogContainer: "migrate", Now: now})
+		c := top(t, causes)
+		if len(causes) != 1 || !strings.Contains(c.Title, `Init container "migrate" exits with an error (exit code 2)`) || !strings.Contains(strings.Join(c.Evidence, " "), "no such table") {
+			t.Errorf("%s: %+v", name, causes)
+		}
+	}
+}

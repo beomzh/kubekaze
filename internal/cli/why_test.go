@@ -70,3 +70,16 @@ func TestFailingContainerIsTheOneDownNowNotTheFirstRestarted(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestFailingInitContainerComesBeforeAppContainers(t *testing.T) {
+	end := func(code int32) corev1.ContainerState {
+		return corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: code}}
+	}
+	got := failingInit([]corev1.ContainerStatus{{Name: "done", State: end(0)}, {Name: "broken", State: end(2)}})
+	if got == nil || got.Name != "broken" {
+		t.Fatalf("got %+v", got)
+	}
+	if got := failingInit([]corev1.ContainerStatus{{Name: "done", State: end(0), RestartCount: 2}}); got != nil {
+		t.Errorf("a finished init container is not failing: %+v", got)
+	}
+}

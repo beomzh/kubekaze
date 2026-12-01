@@ -57,35 +57,20 @@ func Diagnose(ev Evidence) []Cause {
 		add(*c)
 	}
 
+	// Terminated reasons and exit codes of init containers, current and last.
+	for _, cs := range p.Status.InitContainerStatuses {
+		for _, t := range terminations(cs) {
+			if c := terminationCause(ev, causes, "Init container", cs.Name, t); c != nil {
+				add(*c)
+			}
+		}
+	}
+
 	// Terminated reasons and exit codes, current and last.
 	for _, cs := range p.Status.ContainerStatuses {
-		for _, t := range []*corev1.ContainerStateTerminated{cs.State.Terminated, cs.LastTerminationState.Terminated} {
-			if t == nil {
-				continue
-			}
-			switch {
-			case t.Reason == "OOMKilled":
-				mem := memoryLimit(p, cs.Name)
-				add(Cause{
-					Title:    fmt.Sprintf("Container %q was killed for exceeding its memory limit", cs.Name),
-					Score:    95,
-					Evidence: []string{fmt.Sprintf("last termination: OOMKilled (exit code %d) at %s", t.ExitCode, t.FinishedAt.Format(time.RFC3339)), "memory limit: " + mem},
-					Hint:     "Raise the memory limit, or look for a memory leak. Compare with real usage: kubectl top pod.",
-				})
-			case t.ExitCode == 137 && t.Reason != "OOMKilled":
-				add(Cause{
-					Title:    fmt.Sprintf("Container %q was killed with SIGKILL (exit 137)", cs.Name),
-					Score:    60,
-					Evidence: []string{"exit code 137 without an OOMKilled reason"},
-					Hint:     "Often a failing liveness probe, node memory pressure, or a manual kill. Check the probe events below.",
-				})
-			case t.ExitCode != 0 && t.Reason != "Completed" && !(cs.Name == ev.LogContainer && has(causes, "leader lease")):
-				add(Cause{
-					Title:    fmt.Sprintf("Container %q exits with an error (exit code %d)", cs.Name, t.ExitCode),
-					Score:    80,
-					Evidence: append([]string{fmt.Sprintf("termination reason: %s, exit code %d", orDash(t.Reason), t.ExitCode)}, logsOf(ev, cs.Name)...),
-					Hint:     "The application fails on its own. Read the log lines above (kubekaze logs <pod> includes the previous run).",
-				})
+		for _, t := range terminations(cs) {
+			if c := terminationCause(ev, causes, "Container", cs.Name, t); c != nil {
+				add(*c)
 			}
 		}
 		if w := cs.State.Waiting; w != nil {
@@ -104,6 +89,12 @@ func Diagnose(ev Evidence) []Cause {
 					Hint:     "Check that every referenced ConfigMap/Secret and key exists in this namespace.",
 				})
 			case "CrashLoopBackOff":
+				if t := cs.LastTerminationState.Terminated; t != nil && t.ExitCode == 0 {
+					add(Cause{Title: fmt.Sprintf("Container %q finishes successfully and is started again (exit code 0)", cs.Name), Score: 72,
+						Evidence: append([]string{"last termination: exit code 0, then CrashLoopBackOff"}, logsOf(ev, cs.Name)...),
+						Hint:     "The program ends on its own, so Kubernetes restarts it. A Deployment needs a process that keeps running: check the command and args, or use a Job for one-off work."})
+					break
+				}
 				if !has(causes, "exits with an error", "OOMKilled", "SIGKILL", "leader lease") {
 					add(Cause{Title: "The container keeps crashing (CrashLoopBackOff)", Score: 70,
 						Evidence: append([]string{"waiting reason: CrashLoopBackOff"}, logsOf(ev, cs.Name)...),
@@ -115,7 +106,9 @@ func Diagnose(ev Evidence) []Cause {
 
 	// Init containers
 	for _, ic := range p.Status.InitContainerStatuses {
-		if w := ic.State.Waiting; w != nil && w.Reason != "PodInitializing" && w.Reason != "" {
+		// a crash loop already explained by its exit code needs no second entry
+		if w := ic.State.Waiting; w != nil && w.Reason != "PodInitializing" && w.Reason != "" &&
+			!(w.Reason == "CrashLoopBackOff" && has(causes, fmt.Sprintf("Init container %q ", ic.Name))) {
 			add(Cause{Title: fmt.Sprintf("Init container %q is failing (%s)", ic.Name, w.Reason), Score: 85,
 				Evidence: []string{oneLine(w.Message)}, Hint: "The pod will not start until its init containers succeed."})
 		}
@@ -290,6 +283,76 @@ func logsOf(ev Evidence, container string) []string {
 		return nil
 	}
 	return tail(ev.LogTail, 3)
+}
+
+// terminations are the current and the previous end of a container.
+func terminations(cs corev1.ContainerStatus) []*corev1.ContainerStateTerminated {
+	var out []*corev1.ContainerStateTerminated
+	for _, t := range []*corev1.ContainerStateTerminated{cs.State.Terminated, cs.LastTerminationState.Terminated} {
+		if t != nil {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// terminationCause explains why one run of a container ended, or returns nil
+// for a normal end. kind is "Container" or "Init container".
+func terminationCause(ev Evidence, found []Cause, kind, name string, t *corev1.ContainerStateTerminated) *Cause {
+	label := fmt.Sprintf("%s %q", kind, name)
+	switch {
+	case t.Reason == "OOMKilled":
+		return &Cause{
+			Title:    label + " was killed for exceeding its memory limit",
+			Score:    95,
+			Evidence: []string{fmt.Sprintf("last termination: OOMKilled (exit code %d) at %s", t.ExitCode, t.FinishedAt.Format(time.RFC3339)), "memory limit: " + memoryLimit(ev.Pod, name)},
+			Hint:     "Raise the memory limit, or look for a memory leak. Compare with real usage: kubectl top pod.",
+		}
+	case t.ExitCode == 137:
+		return &Cause{
+			Title:    label + " was killed with SIGKILL (exit 137)",
+			Score:    60,
+			Evidence: []string{"exit code 137 without an OOMKilled reason"},
+			Hint:     "Often a failing liveness probe, node memory pressure, or a manual kill. Check the probe events below.",
+		}
+	case t.ExitCode != 0 && t.Reason != "Completed" && !(name == ev.LogContainer && has(found, "leader lease")):
+		meaning, hint := exitMeaning(t.ExitCode, t.Reason)
+		title := fmt.Sprintf("%s exits with an error (exit code %d)", label, t.ExitCode)
+		if meaning != "" {
+			title += ": " + meaning
+		}
+		evidence := []string{fmt.Sprintf("termination reason: %s, exit code %d", orDash(t.Reason), t.ExitCode)}
+		if t.Message != "" {
+			evidence = append(evidence, oneLine(t.Message))
+		}
+		return &Cause{Title: title, Score: 80, Evidence: append(evidence, logsOf(ev, name)...), Hint: hint}
+	}
+	return nil
+}
+
+// exitMeaning says what an exit code usually means. These are conventions of
+// shells, signals (128+n) and container runtimes, not guarantees.
+func exitMeaning(code int32, reason string) (meaning, hint string) {
+	const readLogs = "Read the log lines above (kubekaze logs <pod> includes the previous run)."
+	switch code {
+	case 126:
+		return "the command could not be executed", "Usually permissions or a wrong file type: check the image, command and args, and the securityContext. This is not the application failing."
+	case 127:
+		return "the command was not found", "Check command and args against what the image contains (path, spelling, missing shell). This is not the application failing."
+	case 128:
+		return "the container could not be started", "The runtime could not start the process: check command, args, working directory and mounts."
+	case 134:
+		return "the program aborted (SIGABRT)", "An assertion or a runtime library stopped it. " + readLogs
+	case 139:
+		return "segmentation fault (SIGSEGV)", "A crash inside the program or a library, or an image built for another CPU. " + readLogs
+	case 143:
+		return "stopped by SIGTERM", "Something asked it to stop: a rollout, eviction, a failing liveness probe or a drain. Check the events."
+	case 255:
+		if reason == "Unknown" {
+			return "the runtime lost track of it", "Common after a node reboot or a runtime restart. Check the node: kubekaze why node/<name>."
+		}
+	}
+	return "", "The application fails on its own. " + readLogs
 }
 
 // leaderLost recognises a program that stopped because it could not renew its

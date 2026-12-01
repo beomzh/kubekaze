@@ -268,6 +268,24 @@ func (a *app) newestRSAge(ctx context.Context, cs kubernetes.Interface, ns, depl
 	return now.Sub(newest), true
 }
 
+// failingInit returns the init container that is holding the pod back, if any:
+// the app containers have not run yet, so its log is the one that matters.
+func failingInit(statuses []corev1.ContainerStatus) *corev1.ContainerStatus {
+	for i := range statuses {
+		c := &statuses[i]
+		if t := c.State.Terminated; t != nil {
+			if t.ExitCode != 0 {
+				return c
+			}
+			continue
+		}
+		if c.RestartCount > 0 && !c.Ready {
+			return c
+		}
+	}
+	return nil
+}
+
 // failingContainer picks the container that is failing now: one that is not
 // ready before one that is, then the one whose last run ended most recently.
 // Taking the first restarted container reads the wrong log in multi-container
@@ -295,7 +313,10 @@ func failingContainer(statuses []corev1.ContainerStatus) *corev1.ContainerStatus
 // failingLogs returns the log tail of the container most likely to explain the
 // problem: previous run if it restarted, else the current run.
 func (a *app) failingLogs(ctx context.Context, cs kubernetes.Interface, pod *corev1.Pod, f whyFlags) (string, []string, string) {
-	pick := failingContainer(pod.Status.ContainerStatuses)
+	pick := failingInit(pod.Status.InitContainerStatuses)
+	if pick == nil {
+		pick = failingContainer(pod.Status.ContainerStatuses)
+	}
 	if pick == nil {
 		return "", nil, ""
 	}
