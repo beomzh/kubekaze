@@ -282,7 +282,30 @@ func logsOf(ev Evidence, container string) []string {
 	if ev.LogContainer != "" && ev.LogContainer != container {
 		return nil
 	}
-	return tail(ev.LogTail, 3)
+	return errorLines(ev.LogTail, 3)
+}
+
+// errorLine matches lines that say what went wrong: klog error and fatal
+// prefixes, common level fields and failure words.
+var errorLine = regexp.MustCompile(`(?i)(^[EF]\d{4} |\bpanic\b|\bfatal\b|\berror\b|\bexception\b|\bfail(ed|ure)?\b|traceback|denied|refused|forbidden|no such|not found|timed? ?out)`)
+
+// errorLines picks the last n lines that report a problem, in their original
+// order; when none does, the last n lines. Long lines are cut.
+func errorLines(lines []string, n int) []string {
+	var hit []string
+	for _, l := range lines {
+		if errorLine.MatchString(l) {
+			hit = append(hit, l)
+		}
+	}
+	if len(hit) == 0 {
+		hit = lines
+	}
+	var out []string
+	for _, l := range tail(hit, n) {
+		out = append(out, Shorten(l, maxEvidence))
+	}
+	return out
 }
 
 // terminations are the current and the previous end of a container.

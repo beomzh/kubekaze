@@ -188,8 +188,10 @@ func (a *app) buildWhy(ctx context.Context, cs kubernetes.Interface, pod *corev1
 	}
 
 	var logContainer string
-	r.LogSource, r.Logs, logContainer = a.failingLogs(ctx, cs, pod, f)
-	r.Causes = why.Diagnose(why.Evidence{Pod: pod, Events: r.Events, LogTail: r.Logs, LogContainer: logContainer, RolloutAge: rolloutAge, Now: now})
+	var read []string
+	r.LogSource, read, logContainer = a.failingLogs(ctx, cs, pod, f)
+	r.Logs = lastLines(read, f.logLines) // shown; the diagnosis looks further back
+	r.Causes = why.Diagnose(why.Evidence{Pod: pod, Events: r.Events, LogTail: read, LogContainer: logContainer, RolloutAge: rolloutAge, Now: now})
 	r.Healthy = len(r.Causes) == 0
 	return r, nil
 }
@@ -310,6 +312,16 @@ func failingContainer(statuses []corev1.ContainerStatus) *corev1.ContainerStatus
 	return pick
 }
 
+// scanLogLines is how much of a failing container's log the diagnosis reads.
+const scanLogLines = 200
+
+func lastLines(lines []string, n int) []string {
+	if n >= 0 && len(lines) > n {
+		return lines[len(lines)-n:]
+	}
+	return lines
+}
+
 // failingLogs returns the log tail of the container most likely to explain the
 // problem: previous run if it restarted, else the current run.
 func (a *app) failingLogs(ctx context.Context, cs kubernetes.Interface, pod *corev1.Pod, f whyFlags) (string, []string, string) {
@@ -320,7 +332,11 @@ func (a *app) failingLogs(ctx context.Context, cs kubernetes.Interface, pod *cor
 	if pick == nil {
 		return "", nil, ""
 	}
+	// the error is often well above the last lines, so read more than is shown
 	lines := int64(f.logLines)
+	if lines > 0 {
+		lines = max(lines, scanLogLines)
+	}
 	try := func(previous bool) []string {
 		req := cs.CoreV1().Pods(pod.Namespace).GetLogs(pod.Name, &corev1.PodLogOptions{Container: pick.Name, Previous: previous, TailLines: &lines})
 		stream, err := req.Stream(ctx)
