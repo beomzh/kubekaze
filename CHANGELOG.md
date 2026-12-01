@@ -6,6 +6,14 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-01 (not released, no tag; ships with the next minor release, 0.4.0)
+
+### Fixed
+- `why <pod>`: an init container that ended with an error (`Init:Error`) got no suspected cause at all, and one in a crash loop did not show its exit code. Both are now explained, with the init container's log.
+
+### Changed
+- `why <pod>`: exit codes 126, 127, 128, 134, 139, 143 and 255/Unknown say what they usually mean and what to check, instead of "the application fails on its own". A container restarting after exit code 0 is reported as a program that ends by itself. The runtime's termination message is quoted when there is one.
+
 ## [0.3.3] - 2026-11-30 (not released, no tag; ships with the next minor release, 0.4.0)
 
 ### Changed
