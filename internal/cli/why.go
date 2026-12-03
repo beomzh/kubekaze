@@ -43,9 +43,17 @@ Log lines have common secrets masked unless --no-redact is given.
 
   kubekaze why api-7d9f
   kubekaze why deploy/api
-  kubekaze why pod/api-7d9f -o json`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error { return a.runWhy(cmd.Context(), args[0], f) },
+  kubekaze why pod/api-7d9f -o json
+  kubekaze why pod api-7d9f           same as pod/api-7d9f
+  kubekaze why ns/payments            why a namespace stays Terminating`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			args, err := joinKindArgs(args)
+			if err != nil {
+				return err
+			}
+			return a.runWhy(cmd.Context(), args[0], f)
+		},
 	}
 	fl := cmd.Flags()
 	fl.BoolVar(&f.noRedact, "no-redact", false, "do not mask secrets in log lines")

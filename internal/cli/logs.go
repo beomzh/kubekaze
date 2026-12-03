@@ -51,8 +51,12 @@ Errors and warnings are highlighted. Common secrets are masked unless
   kubekaze logs deploy/api --no-previous
 
 Only pods that exist when the command starts are followed.`,
-		Args: cobra.MaximumNArgs(1),
+		Args: cobra.MaximumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			args, err := joinKindArgs(args)
+			if err != nil {
+				return err
+			}
 			ref := ""
 			if len(args) == 1 {
 				ref = args[0]
