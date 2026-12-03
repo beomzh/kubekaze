@@ -37,7 +37,7 @@ type logsFlags struct {
 func (a *app) newLogsCmd() *cobra.Command {
 	var f logsFlags
 	cmd := &cobra.Command{
-		Use:   "logs [pod | deploy/name | ...]",
+		Use:   "logs [pods | pod | deploy/name | ...]",
 		Short: "Tail logs of many pods at once; includes the previous run of restarted containers",
 		Long: `Tail logs of one pod, every pod of a workload, or a label selector, like stern,
 with crash awareness: when a container restarted, its previous run is printed
@@ -101,7 +101,7 @@ type logSource struct {
 }
 
 func (a *app) runLogs(ctx context.Context, ref string, f logsFlags) error {
-	cs, err := a.opts.Clientset()
+	cs, err := a.clientset()
 	if err != nil {
 		return err
 	}
@@ -118,7 +118,12 @@ func (a *app) runLogs(ctx context.Context, ref string, f logsFlags) error {
 		s := int64(d.Seconds())
 		sinceSec = &s
 	}
-	pods, err := a.logPods(ctx, cs, ns, ref, f.selector)
+	var pods []corev1.Pod
+	if podsWord(ref) || (ref == "" && f.selector == "") {
+		pods, err = a.choosePods(ctx, cs, ns, false)
+	} else {
+		pods, err = a.logPods(ctx, cs, ns, ref, f.selector)
+	}
 	if err != nil {
 		return err
 	}

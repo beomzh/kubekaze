@@ -32,7 +32,7 @@ type whyFlags struct {
 func (a *app) newWhyCmd() *cobra.Command {
 	var f whyFlags
 	cmd := &cobra.Command{
-		Use:   "why <pod | deploy/name | sts/name | ds/name | job/name>",
+		Use:   "why [pods | pod | deploy/name | sts/name | ds/name | job/name | node/name | ns/name]",
 		Short: "Explain why something is not working: timeline, evidence and suspected causes",
 		Long: `Explain why a pod (or the unhealthy pods of a workload) is not working.
 
@@ -45,14 +45,19 @@ Log lines have common secrets masked unless --no-redact is given.
   kubekaze why deploy/api
   kubekaze why pod/api-7d9f -o json
   kubekaze why pod api-7d9f           same as pod/api-7d9f
-  kubekaze why ns/payments            why a namespace stays Terminating`,
-		Args: cobra.RangeArgs(1, 2),
+  kubekaze why ns/payments            why a namespace stays Terminating
+  kubekaze why pods                   mark the pods to explain in a list (unhealthy first)`,
+		Args: cobra.RangeArgs(0, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			args, err := joinKindArgs(args)
 			if err != nil {
 				return err
 			}
-			return a.runWhy(cmd.Context(), args[0], f)
+			ref := ""
+			if len(args) > 0 {
+				ref = args[0]
+			}
+			return a.runWhy(cmd.Context(), ref, f)
 		},
 	}
 	fl := cmd.Flags()
@@ -107,53 +112,63 @@ func (a *app) runWhy(ctx context.Context, ref string, f whyFlags) error {
 	if name, all, ok := nsRef(ref); ok {
 		return a.whyNamespaces(ctx, cs, name, all)
 	}
-	kind, name, err := target.ParseRef(ref)
-	if err != nil {
-		return err
-	}
-	if kind == "node" {
-		return a.whyNode(ctx, cs, name)
-	}
 	var pods []corev1.Pod
-	if kind == "pod" {
-		p, err := cs.CoreV1().Pods(ns).Get(ctx, name, metav1.GetOptions{})
-		if err != nil {
-			return fmt.Errorf("getting pod %s/%s: %w", ns, name, err)
-		}
-		pods = []corev1.Pod{*p}
-	} else {
-		sel, err := target.Selector(ctx, cs, ns, kind, name)
+	if podsWord(ref) || ref == "" {
+		// no target, or "pods": mark the pods to explain in a list, problems first
+		picked, err := a.choosePods(ctx, cs, ns, true)
 		if err != nil {
 			return err
 		}
-		list, err := cs.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{LabelSelector: sel})
+		pods = picked
+	} else {
+		kind, name, err := target.ParseRef(ref)
 		if err != nil {
-			return fmt.Errorf("listing pods: %w", err)
+			return err
 		}
-		for _, p := range list.Items {
-			if !podstatus.Healthy(&p) || podstatus.Restarts(&p) > 0 {
-				pods = append(pods, p)
+		if kind == "node" {
+			return a.whyNode(ctx, cs, name)
+		}
+		if kind == "pod" {
+			p, err := cs.CoreV1().Pods(ns).Get(ctx, name, metav1.GetOptions{})
+			if err != nil {
+				return fmt.Errorf("getting pod %s/%s: %w", ns, name, err)
 			}
-		}
-		if len(pods) == 0 {
-			if a.output == "json" {
-				fmt.Fprintln(a.out, "[]")
+			pods = []corev1.Pod{*p}
+		} else {
+			sel, err := target.Selector(ctx, cs, ns, kind, name)
+			if err != nil {
+				return err
+			}
+			list, err := cs.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{LabelSelector: sel})
+			if err != nil {
+				return fmt.Errorf("listing pods: %w", err)
+			}
+			for _, p := range list.Items {
+				if !podstatus.Healthy(&p) || podstatus.Restarts(&p) > 0 {
+					pods = append(pods, p)
+				}
+			}
+			if len(pods) == 0 {
+				if a.output == "json" {
+					fmt.Fprintln(a.out, "[]")
+					return nil
+				}
+				fmt.Fprintf(a.out, "%s All %d pod(s) of %s/%s look healthy.\n", a.pal.Green("OK"), len(list.Items), kind, name)
 				return nil
 			}
-			fmt.Fprintf(a.out, "%s All %d pod(s) of %s/%s look healthy.\n", a.pal.Green("OK"), len(list.Items), kind, name)
-			return nil
-		}
-		sort.SliceStable(pods, func(i, j int) bool {
-			hi, hj := podstatus.Healthy(&pods[i]), podstatus.Healthy(&pods[j])
-			if hi != hj {
-				return !hi // unhealthy pods first
+			sort.SliceStable(pods, func(i, j int) bool {
+				hi, hj := podstatus.Healthy(&pods[i]), podstatus.Healthy(&pods[j])
+				if hi != hj {
+					return !hi // unhealthy pods first
+				}
+				return podstatus.Restarts(&pods[i]) > podstatus.Restarts(&pods[j])
+			})
+			if len(pods) > f.max {
+				fmt.Fprintf(a.err, "%s showing %d of %d unhealthy pods (--max-pods)\n", a.pal.Dim("note:"), f.max, len(pods))
+				pods = pods[:f.max]
 			}
-			return podstatus.Restarts(&pods[i]) > podstatus.Restarts(&pods[j])
-		})
-		if len(pods) > f.max {
-			fmt.Fprintf(a.err, "%s showing %d of %d unhealthy pods (--max-pods)\n", a.pal.Dim("note:"), f.max, len(pods))
-			pods = pods[:f.max]
 		}
+
 	}
 
 	var reports []*whyReport

@@ -6,6 +6,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
+
+### Added
+- `kubekaze logs pods` and `kubekaze why pods` (also `logs` / `why` with no target) open a list of the namespace's pods in a terminal, like `rm pods`: Tab marks pods, Enter confirms. `why` lists unhealthy pods first, then pods that restarted; `logs` tails all marked pods together. Without a terminal they still ask for a target. `pods` is offered by tab completion.
+
 ## [0.5.4] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
 
 ### Fixed

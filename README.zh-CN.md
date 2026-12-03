@@ -22,10 +22,10 @@
 |------|------|------|
 | `kubekaze status` | 只显示不健康的对象：节点（总是检查）、工作负载、Pod、Job、PVC、失败或卡住的 Helm 发布。发现问题时退出码为 3 | 可用 |
 | `kubekaze ls [kind [name]]` | 一屏概览命名空间（工作负载、Job、Service、Ingress/Route、PVC、ConfigMap 和 Secret 名称；从不显示 Secret 的值）；`ls deploy` 等只列出一种资源 | 可用 |
-| `kubekaze why <pod\|deploy/x\|node/x\|ns/x>` | 针对 Pod、工作负载或节点给出时间线、证据和按可能性排序的疑似原因，以及命名空间为何一直 Terminating（故障的 APIService、finalizer） | 可用 |
+| `kubekaze why <pod\|deploy/x\|node/x\|ns/x>` | 针对 Pod、工作负载或节点给出时间线、证据和按可能性排序的疑似原因，以及命名空间为何一直 Terminating（故障的 APIService、finalizer）使用 `pods` 可从列表中选择 Pod。 | 可用 |
 | `kubekaze events -A --type Warning` | 跨命名空间按时间排序的事件；`--summary` 按命名空间汇总 | 可用 |
 | `kubekaze sh <pod\|deploy/x>` | 自动找到可用的 shell（bash/sh/ash），或使用临时调试容器；不指定目标时从列表中选择运行中的 Pod | 可用 |
-| `kubekaze logs <pod\|deploy/x>` | 同时跟踪多个 Pod 的日志；重启过的容器会带上前一次运行的日志 | 可用 |
+| `kubekaze logs <pod\|deploy/x>` | 同时跟踪多个 Pod 的日志；重启过的容器会带上前一次运行的日志使用 `pods` 可从列表中选择 Pod。 | 可用 |
 | `kubekaze top [ns]` | 基于 metrics-server 的用量快照：节点用量对比可分配量（超过 80% 标红）、按 `--sort cpu\|memory` 排序的高用量 Pod 及其占 limit 的百分比、`top ns` 按命名空间汇总；`-w` 实时刷新 | 可用 |
 | `kubekaze rm pods --status CrashLoopBackOff,Evicted` | 批量删除，先预览再确认 | 可用 |
 | `kubekaze ctx [name\|-]` | 切换 context；将 `oc` 按命名空间生成的 context 归组；登录过期时立即提醒 | 可用 |

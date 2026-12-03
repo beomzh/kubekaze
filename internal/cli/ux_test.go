@@ -71,8 +71,8 @@ func TestUnknownFlagSuggests(t *testing.T) {
 }
 
 func TestMissingArgShowsUsage(t *testing.T) {
-	code, _, errs := run("why")
-	if code != exitUsage || !strings.Contains(errs, "Usage: kubekaze why") {
+	code, _, errs := run("rm")
+	if code != exitUsage || !strings.Contains(errs, "Usage: kubekaze rm") {
 		t.Errorf("exit=%d stderr:\n%s", code, errs)
 	}
 }

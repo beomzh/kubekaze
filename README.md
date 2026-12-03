@@ -22,10 +22,10 @@ English | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [日本�
 |---------|--------------|-------|
 | `kubekaze status` | Only what is unhealthy: nodes (always checked), workloads, pods, jobs, PVCs, failed or stuck Helm releases. Exit code 3 when problems exist | available |
 | `kubekaze ls [kind [name]]` | One-screen overview of the namespace (workloads, jobs, services, ingress/routes, PVCs, ConfigMap and Secret names; Secret values are never shown); `ls deploy` etc. lists one kind | available |
-| `kubekaze why <pod\|deploy/x\|node/x\|ns/x>` | Timeline, evidence and ranked suspected causes for a pod, a workload or a node, and why a namespace stays Terminating (broken APIService, finalizers) | available |
+| `kubekaze why <pod\|deploy/x\|node/x\|ns/x>` | Timeline, evidence and ranked suspected causes for a pod, a workload or a node, and why a namespace stays Terminating (broken APIService, finalizers) Use `pods` to mark the pods in a list. | available |
 | `kubekaze events -A --type Warning` | Events sorted by time across namespaces; `--summary` per namespace | available |
 | `kubekaze sh <pod\|deploy/x>` | Finds a working shell (bash/sh/ash), or an ephemeral debug container; with no target, pick a running pod from a list | available |
-| `kubekaze logs <pod\|deploy/x>` | Multi-pod tail; previous run of restarted containers included | available |
+| `kubekaze logs <pod\|deploy/x>` | Multi-pod tail; previous run of restarted containers included Use `pods` to mark the pods in a list. | available |
 | `kubekaze top [ns]` | Usage snapshot from metrics-server: nodes vs allocatable (>80% red), top pods by `--sort cpu\|memory` with percent of limit, per-namespace totals with `top ns`; `-w` live view | available |
 | `kubekaze rm pods --status CrashLoopBackOff,Evicted` | Bulk delete with preview and confirmation | available |
 | `kubekaze ctx [name\|-]` | Switch context; groups `oc` per-namespace contexts; warns right away about an expired login | available |
