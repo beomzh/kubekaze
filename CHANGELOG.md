@@ -6,23 +6,19 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
-## [0.4.3] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.5.0)
+## [0.5.0] - 2026-12-03
+
+Headline: `why ns` for namespaces stuck Terminating, Helm release status, and a fix for `sh` running failing commands twice. Includes everything from the unreleased 0.4.1 to 0.4.3.
 
 ### Added
 - `why ns/<name>` (also `namespace/`, `project/`) explains why a namespace stays Terminating: API groups that do not answer (a broken APIService), objects waiting for a finalizer that nothing removes, a failing delete, pods stuck on a dead node, or an empty namespace held by its own finalizer. `why ns` does this for every terminating namespace; for an active namespace it lists what is unhealthy in it. `status` lists namespaces that have been terminating for over 2 minutes.
-
-## [0.4.2] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.5.0)
+- `status`: Helm releases whose newest revision failed (critical when nothing ever succeeded, otherwise a warning that names the last good revision) or has been pending for over 15 minutes are reported. Releases are read from the labels and timestamps of their Secrets only, never the release body that holds the chart values.
+- `why <pod>`: shows the Helm release that manages the workload (revision, status, age) and, when that release failed or is stuck, adds it as a supporting cause.
 
 ### Fixed
 - `changes`: a ConfigMap, Secret, Service or Ingress that was created and then edited within the window was reported only as created. The later edit is now listed too.
 - A pod whose program ends with exit code 0 and is started again (a Deployment pod with a command that returns) showed `Completed` between two starts, was left out of `status`, and `why` found "no problem". It is now reported as a pod that finishes by itself and is restarted. Pods of Jobs are not affected.
 - `sh <pod> -- <command>`: a command that ended with a non-zero exit code was run a second time (the WebSocket attempt's failure status was taken for a failed connection and retried over SPDY), so its output and side effects happened twice. It now runs once; only a failed connection falls back. This also applied to the shell probe and `logs`/attach streams that use the same executor.
-
-## [0.4.1] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.5.0)
-
-### Added
-- `status`: Helm releases whose newest revision failed (critical when nothing ever succeeded, otherwise a warning that names the last good revision) or has been pending for over 15 minutes are reported. Releases are read from the labels and timestamps of their Secrets only, never the release body that holds the chart values.
-- `why <pod>`: shows the Helm release that manages the workload (revision, status, age) and, when that release failed or is stuck, adds it as a supporting cause.
 
 ## [0.4.0] - 2026-12-01
 
