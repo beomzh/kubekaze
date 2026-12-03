@@ -38,6 +38,7 @@ type app struct {
 	exe    func() (string, error)
 	sanity func(path string, want update.Version) error
 	helmFn func(ctx context.Context, ns, selector string) ([]helm.Release, error)
+	nsFn   func(ctx context.Context, ns string) (nsContent, error)
 }
 
 // Execute runs the CLI and returns the process exit code.

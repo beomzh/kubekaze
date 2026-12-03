@@ -85,7 +85,7 @@ type whyReport struct {
 }
 
 func (a *app) runWhy(ctx context.Context, ref string, f whyFlags) error {
-	cs, err := a.opts.Clientset()
+	cs, err := a.clientset()
 	if err != nil {
 		return err
 	}
@@ -95,6 +95,9 @@ func (a *app) runWhy(ctx context.Context, ref string, f whyFlags) error {
 	}
 	if isAllNodes(ref) {
 		return a.whyAllNodes(ctx, cs)
+	}
+	if name, all, ok := nsRef(ref); ok {
+		return a.whyNamespaces(ctx, cs, name, all)
 	}
 	kind, name, err := target.ParseRef(ref)
 	if err != nil {

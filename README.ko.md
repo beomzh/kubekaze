@@ -22,7 +22,7 @@
 |------|------|------|
 | `kubekaze status` | 비정상인 것만 표시: 노드(항상 점검), 워크로드, 파드, Job, PVC, 실패하거나 멈춘 Helm 릴리스. 문제가 있으면 종료 코드 3 | 사용 가능 |
 | `kubekaze ls [kind [name]]` | 네임스페이스를 한 화면으로 요약(워크로드, Job, Service, Ingress/Route, PVC, ConfigMap·Secret 이름. Secret 값은 절대 표시하지 않음). `ls deploy`처럼 한 종류만 자세히 | 사용 가능 |
-| `kubekaze why <pod\|deploy/x\|node/x>` | 파드, 워크로드, 노드에 대한 타임라인, 근거, 순위가 매겨진 의심 원인 | 사용 가능 |
+| `kubekaze why <pod\|deploy/x\|node/x\|ns/x>` | 파드, 워크로드, 노드에 대한 타임라인, 근거, 순위가 매겨진 의심 원인, 그리고 네임스페이스가 Terminating에서 끝나지 않는 이유(고장 난 APIService, finalizer) | 사용 가능 |
 | `kubekaze events -A --type Warning` | 전체 네임스페이스 이벤트를 시간순 정렬, `--summary`는 네임스페이스별 요약 | 사용 가능 |
 | `kubekaze sh <pod\|deploy/x>` | 동작하는 셸(bash/sh/ash)을 찾거나 임시 디버그 컨테이너 사용 | 사용 가능 |
 | `kubekaze logs <pod\|deploy/x>` | 멀티 파드 tail, 재시작한 컨테이너의 이전 로그 포함 | 사용 가능 |
