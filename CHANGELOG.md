@@ -6,6 +6,14 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
+
+### Fixed
+- `sh <pod> -- <command>` (and the shell itself) failed with "unable to upgrade streaming request: websocket: bad handshake (403 Forbidden)" wherever the WebSocket connection is refused (a proxy or load balancer in front of the API server, or RBAC that allows `create` but not `get` on `pods/exec`). The fallback to SPDY, which `kubectl exec` uses, was checked with the wrong package since client-go 0.37 moved the error type, so it never happened (a regression of 0.4.2). It works again, and a refused connection never runs the command, so it still runs once.
+
+### Changed
+- `ns`: the pod and warning counts are read at the same time and given 8 seconds. On a slow cluster the picker used to wait up to a minute; now it appears after at most 8 seconds, showing what was read in time (warning counts only for the namespaces read completely) and saying so (`--no-summary` skips the lists).
+
 ## [0.5.3] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
 
 ### Added
