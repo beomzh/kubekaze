@@ -160,3 +160,27 @@ func TestConfirmation(t *testing.T) {
 		t.Errorf("prod: expect ctx name, got %q", e)
 	}
 }
+
+func TestRmStatusIsCaseInsensitive(t *testing.T) {
+	done := healthyPod("a", "finished")
+	done.Status.Phase = "Succeeded"
+	evicted := healthyPod("a", "gone")
+	evicted.Status.Phase = "Failed"
+	evicted.Status.Reason = "Evicted"
+	for _, spelling := range [][]string{{"crashloopbackoff", "evicted", "completed"}, {"CRASHLOOPBACKOFF", "EVICTED", "COMPLETED"}, {"CrashLoopBackOff", "Evicted", "Completed"}} {
+		cs := fake.NewSimpleClientset(crashPod("a", "looping"), healthyPod("a", "fine"), done.DeepCopy(), evicted.DeepCopy())
+		a, _, errb := newRmApp("", false)
+		if err := a.runRm(context.Background(), cs, "dev", []string{"a"}, nil, rmFlags{statuses: spelling, dryRun: true, max: 50, grace: -1}); err != nil {
+			t.Fatal(err)
+		}
+		out := errb.String()
+		for _, want := range []string{"looping", "finished", "gone"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%v: preview lacks %s:\n%s", spelling, want, out)
+			}
+		}
+		if strings.Contains(out, "fine") {
+			t.Errorf("%v: a healthy pod was selected:\n%s", spelling, out)
+		}
+	}
+}

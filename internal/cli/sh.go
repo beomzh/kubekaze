@@ -7,10 +7,13 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	utilexec "k8s.io/client-go/util/exec"
@@ -53,6 +56,7 @@ Shells are probed in order: bash, sh, ash, busybox sh. If the image has none
   kubekaze sh deploy/api -c sidecar
   kubekaze sh -l app=web
   kubekaze sh api-7d9f -- ls -l /app     run one command, no terminal needed
+  kubekaze sh                            no target: pick a running pod from a list
 
 Ephemeral containers stay in the pod until it is deleted. The default debug image
 is pinned by digest; override with --debug-image or KUBEKAZE_DEBUG_IMAGE.`,
@@ -63,6 +67,8 @@ is pinned by digest; override with --debug-image or KUBEKAZE_DEBUG_IMAGE.`,
 			switch {
 			case dash < 0 && len(args) > 1:
 				return fmt.Errorf("unexpected arguments %v; put the command after --", args[1:])
+			case dash < 0 && len(args) == 0:
+				// no target: runSh offers a list of running pods in a terminal
 			case dash < 0 && len(args) == 1:
 				ref = args[0]
 			case dash == 1:
@@ -103,6 +109,36 @@ func (a *app) chooser() target.Chooser {
 	}
 }
 
+// runningPodChoices returns the names and display labels of the pods that can
+// be entered: running and not being deleted, sorted by name.
+func runningPodChoices(pods []corev1.Pod, now time.Time) (names, labels []string) {
+	var ok []corev1.Pod
+	for _, p := range pods {
+		if p.Status.Phase == corev1.PodRunning && p.DeletionTimestamp == nil {
+			ok = append(ok, p)
+		}
+	}
+	sort.Slice(ok, func(i, j int) bool { return ok[i].Name < ok[j].Name })
+	for _, p := range ok {
+		names = append(names, p.Name)
+		labels = append(labels, podLabel(p, false, now))
+	}
+	return names, labels
+}
+
+// pickRunningPod lets the user choose one of the running pods of ns.
+func (a *app) pickRunningPod(ctx context.Context, cs kubernetes.Interface, ns string) (string, error) {
+	list, err := cs.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return "", fmt.Errorf("listing pods in %s: %w", ns, err)
+	}
+	names, labels := runningPodChoices(list.Items, time.Now())
+	if len(names) == 0 {
+		return "", fmt.Errorf("no running pods in namespace %s (another one: kubekaze sh -n <namespace>)", ns)
+	}
+	return ui.PickLabeled(names, labels, "pod in "+term.SafeText(ns))
+}
+
 func (a *app) confirmYN(prompt string) bool {
 	fmt.Fprint(a.err, prompt)
 	line, _ := bufio.NewReader(a.in).ReadString('\n')
@@ -139,6 +175,16 @@ func (a *app) runSh(ctx context.Context, ref string, remote []string, f shFlags)
 		return fmt.Errorf("an interactive shell needs a terminal; to run one command use: kubekaze sh <pod> -- <command>")
 	}
 
+	if ref == "" && f.selector == "" {
+		if !a.interactive {
+			return fmt.Errorf("give a pod, workload (deploy/x) or -l selector; in a terminal, kubekaze sh alone lets you pick a pod from a list")
+		}
+		picked, err := a.pickRunningPod(ctx, cs, ns)
+		if err != nil {
+			return err
+		}
+		ref = picked
+	}
 	pod, err := target.ResolvePod(ctx, cs, ns, ref, f.selector, a.chooser())
 	if err != nil {
 		return err
