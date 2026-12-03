@@ -6,6 +6,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.5.0)
+
+### Added
+- `why ns/<name>` (also `namespace/`, `project/`) explains why a namespace stays Terminating: API groups that do not answer (a broken APIService), objects waiting for a finalizer that nothing removes, a failing delete, pods stuck on a dead node, or an empty namespace held by its own finalizer. `why ns` does this for every terminating namespace; for an active namespace it lists what is unhealthy in it. `status` lists namespaces that have been terminating for over 2 minutes.
+
 ## [0.4.2] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.5.0)
 
 ### Fixed

@@ -487,7 +487,7 @@ func (a *app) targetNames(cmd *cobra.Command, toComplete string, workloads, node
 	if workloads {
 		out = append(out, "deploy/", "sts/", "ds/", "job/")
 		if nodes {
-			out = append(out, "node/", "nodes")
+			out = append(out, "node/", "nodes", "ns/", "ns")
 		}
 		dir |= cobra.ShellCompDirectiveNoSpace
 	}

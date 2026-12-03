@@ -48,6 +48,7 @@ type Input struct {
 	Nodes        []corev1.Node
 	PVCs         []corev1.PersistentVolumeClaim
 	Helm         []helm.Release
+	Namespaces   []corev1.Namespace
 	Now          time.Time
 	// PendingGrace is how long Pending/ContainerCreating is tolerated.
 	PendingGrace time.Duration
@@ -70,6 +71,7 @@ func Analyze(in Input) []Finding {
 	out = append(out, jobs(in)...)
 	out = append(out, pvcs(in)...)
 	out = append(out, helmReleases(in)...)
+	out = append(out, namespaces(in)...)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Severity != out[j].Severity {
 			return out[i].Severity == Critical
@@ -294,4 +296,32 @@ func helmReleases(in Input) []Finding {
 			Status: i.Release.Status, Detail: i.Detail})
 	}
 	return out
+}
+
+// namespaces reports namespaces that are being deleted. Two minutes is normal
+// for a namespace with content; beyond that something is holding it.
+func namespaces(in Input) []Finding {
+	var out []Finding
+	for _, n := range in.Namespaces {
+		if n.DeletionTimestamp == nil {
+			continue
+		}
+		age := in.Now.Sub(n.DeletionTimestamp.Time)
+		if age < 2*time.Minute {
+			continue
+		}
+		out = append(out, Finding{Severity: Warning, Kind: "Namespace", Name: n.Name, Status: "Terminating",
+			Detail: fmt.Sprintf("deleting for %s: kubekaze why namespace/%s", fmtAge(age), n.Name)})
+	}
+	return out
+}
+
+func fmtAge(d time.Duration) string {
+	switch {
+	case d < 2*time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }

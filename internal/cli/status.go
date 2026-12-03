@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -92,6 +93,23 @@ func (a *app) collect(ctx context.Context, cs kubernetes.Interface, ns string, a
 		}
 		return err
 	})
+	run("namespaces", func() error {
+		if all {
+			l, err := cs.CoreV1().Namespaces().List(ctx, lo)
+			if err == nil {
+				in.Namespaces = l.Items
+			}
+			return err
+		}
+		n, err := cs.CoreV1().Namespaces().Get(ctx, ns, metav1.GetOptions{})
+		if err == nil {
+			in.Namespaces = []corev1.Namespace{*n}
+		}
+		if apierrors.IsNotFound(err) {
+			return nil // a namespace that does not exist cannot be terminating
+		}
+		return err
+	})
 	run("helm releases", func() error {
 		rs, err := a.listHelm(ctx, ns, "")
 		in.Helm = rs
@@ -171,7 +189,7 @@ func (a *app) printFindings(findings []status.Finding, scope string) {
 		}
 		groups[f.Kind] = append(groups[f.Kind], f)
 	}
-	order := map[string]int{"Node": 0, "Deployment": 1, "StatefulSet": 2, "DaemonSet": 3, "Pod": 4, "Job": 5, "PersistentVolumeClaim": 6, "HelmRelease": 7}
+	order := map[string]int{"Node": 0, "Deployment": 1, "StatefulSet": 2, "DaemonSet": 3, "Pod": 4, "Job": 5, "PersistentVolumeClaim": 6, "HelmRelease": 7, "Namespace": -1}
 	sort.SliceStable(kinds, func(i, j int) bool { return order[kinds[i]] < order[kinds[j]] })
 
 	crit, warn := 0, 0
