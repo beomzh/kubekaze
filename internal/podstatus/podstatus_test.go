@@ -61,3 +61,19 @@ func TestHealthyAndRestarts(t *testing.T) {
 		t.Error("restarts wrong")
 	}
 }
+
+func TestCompletedContainerInAPodThatShouldKeepRunningIsNotHealthy(t *testing.T) {
+	done := corev1.ContainerStatus{Name: "app", RestartCount: 3, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 0, Reason: "Completed"}}}
+	mk := func(phase corev1.PodPhase, policy corev1.RestartPolicy) *corev1.Pod {
+		return &corev1.Pod{Spec: corev1.PodSpec{RestartPolicy: policy}, Status: corev1.PodStatus{Phase: phase, ContainerStatuses: []corev1.ContainerStatus{done}}}
+	}
+	if Healthy(mk(corev1.PodRunning, corev1.RestartPolicyAlways)) {
+		t.Error("a Deployment pod that keeps ending is not healthy")
+	}
+	if !Healthy(mk(corev1.PodSucceeded, corev1.RestartPolicyAlways)) {
+		t.Error("a Succeeded pod is finished")
+	}
+	if !Healthy(mk(corev1.PodRunning, corev1.RestartPolicyOnFailure)) || !Healthy(mk(corev1.PodSucceeded, corev1.RestartPolicyNever)) {
+		t.Error("Job pods are fine")
+	}
+}

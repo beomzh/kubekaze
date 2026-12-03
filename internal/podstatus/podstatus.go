@@ -86,11 +86,14 @@ func Restarts(pod *corev1.Pod) int {
 }
 
 // Healthy reports whether a pod looks fine: Running with all containers
-// ready, or Completed (a finished Job pod).
+// ready, or Completed (a finished Job pod). A container that ended with exit
+// code 0 inside a pod that is meant to keep running (restartPolicy Always) is
+// not finished work: Kubernetes starts it again, and between two starts the
+// pod shows Completed.
 func Healthy(pod *corev1.Pod) bool {
 	switch Of(pod) {
 	case "Completed":
-		return true
+		return pod.Status.Phase == corev1.PodSucceeded || pod.Spec.RestartPolicy != corev1.RestartPolicyAlways
 	case "Running":
 		for _, c := range pod.Status.ContainerStatuses {
 			if !c.Ready {
