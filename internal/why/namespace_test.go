@@ -71,3 +71,15 @@ func TestNamespaceStuckPodsContentFailureAndEmptyNamespace(t *testing.T) {
 		t.Errorf("empty: %+v", c)
 	}
 }
+
+func TestNamespaceNamesTheBrokenAPIServiceAndTheCircularCase(t *testing.T) {
+	ns := terminatingNS(44*time.Hour, nsCond("NamespaceDeletionDiscoveryFailure", "Discovery failed"))
+	ns.Name = "apm"
+	c := top(t, DiagnoseNamespace(NamespaceEvidence{Namespace: ns, Unavailable: []string{"external.metrics.k8s.io/v1beta1"},
+		APIServices: []APIServiceInfo{{Name: "v1beta1.external.metrics.k8s.io", Service: "apm/hpa", Reason: "ServiceNotFound"}}, Now: now}))
+	ev := strings.Join(c.Evidence, "\n")
+	if !strings.Contains(ev, "apiservice v1beta1.external.metrics.k8s.io -> service apm/hpa: ServiceNotFound") ||
+		!strings.Contains(c.Hint, "kubectl delete apiservice v1beta1.external.metrics.k8s.io") || !strings.Contains(c.Hint, "held that service itself") {
+		t.Errorf("%+v", c)
+	}
+}

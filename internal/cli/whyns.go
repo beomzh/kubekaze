@@ -16,6 +16,7 @@ import (
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/metadata"
+	"k8s.io/client-go/rest"
 
 	"github.com/beomzh/kubekaze/internal/events"
 	"github.com/beomzh/kubekaze/internal/status"
@@ -41,6 +42,59 @@ func nsRef(ref string) (name string, all, ok bool) {
 type nsContent struct {
 	Remaining   []why.NsObject
 	Unavailable []string
+	APIServices []why.APIServiceInfo
+}
+
+// virtualGroups are API groups whose objects are generated on the fly (OLM
+// lists every catalog package in every namespace): never what blocks a deletion.
+var virtualGroups = map[string]bool{"packages.operators.coreos.com": true}
+
+// unavailableAPIServices reads the APIService objects of the groups that did not answer.
+func unavailableAPIServices(ctx context.Context, cs kubernetes.Interface, groups []string) []why.APIServiceInfo {
+	raw, err := cs.Discovery().RESTClient().Get().AbsPath("/apis/apiregistration.k8s.io/v1/apiservices").DoRaw(ctx)
+	if err != nil {
+		return nil
+	}
+	var l struct {
+		Items []struct {
+			Metadata struct{ Name string } `json:"metadata"`
+			Spec     struct {
+				Service *struct{ Namespace, Name string } `json:"service"`
+			} `json:"spec"`
+			Status struct {
+				Conditions []struct{ Type, Status, Reason, Message string } `json:"conditions"`
+			} `json:"status"`
+		} `json:"items"`
+	}
+	if json.Unmarshal(raw, &l) != nil {
+		return nil
+	}
+	want := map[string]bool{}
+	for _, g := range groups {
+		want[g] = true
+	}
+	var out []why.APIServiceInfo
+	for _, it := range l.Items {
+		// APIService names are <version>.<group>, the failed groups are <group>/<version>
+		gv := ""
+		if v, g, ok := strings.Cut(it.Metadata.Name, "."); ok {
+			gv = g + "/" + v
+		}
+		if !want[gv] {
+			continue
+		}
+		info := why.APIServiceInfo{Name: it.Metadata.Name}
+		if it.Spec.Service != nil {
+			info.Service = it.Spec.Service.Namespace + "/" + it.Spec.Service.Name
+		}
+		for _, c := range it.Status.Conditions {
+			if c.Type == "Available" && c.Status != "True" {
+				info.Reason, info.Message = c.Reason, c.Message
+			}
+		}
+		out = append(out, info)
+	}
+	return out
 }
 
 type nsReport struct {
@@ -78,6 +132,7 @@ func (a *app) readNamespace(ctx context.Context, cs kubernetes.Interface, ns str
 			out.Unavailable = append(out.Unavailable, gv.String())
 		}
 		sort.Strings(out.Unavailable)
+		out.APIServices = unavailableAPIServices(ctx, cs, out.Unavailable)
 	} else if err != nil {
 		return out, fmt.Errorf("discovering API resources: %w", err)
 	}
@@ -85,6 +140,8 @@ func (a *app) readNamespace(ctx context.Context, cs kubernetes.Interface, ns str
 	if err != nil {
 		return out, err
 	}
+	cfg = rest.CopyConfig(cfg)
+	cfg.WarningHandler = rest.NoWarnings{} // deprecation notices of the cluster are not our output
 	mc, err := metadata.NewForConfig(cfg)
 	if err != nil {
 		return out, err
@@ -100,7 +157,7 @@ func (a *app) readNamespace(ctx context.Context, cs kubernetes.Interface, ns str
 			continue
 		}
 		for _, r := range l.APIResources {
-			if strings.Contains(r.Name, "/") || skippedKinds[r.Name] || !hasVerb(r.Verbs, "list") {
+			if strings.Contains(r.Name, "/") || skippedKinds[r.Name] || virtualGroups[gv.Group] || !hasVerb(r.Verbs, "list") {
 				continue
 			}
 			targets = append(targets, target{gv.WithResource(r.Name), r.Kind})
@@ -171,7 +228,7 @@ func (a *app) buildNsReport(ctx context.Context, cs kubernetes.Interface, ns *co
 		for _, o := range content.Remaining {
 			r.Remaining[o.Kind]++
 		}
-		r.Causes = why.DiagnoseNamespace(why.NamespaceEvidence{Namespace: ns, Remaining: content.Remaining, Unavailable: content.Unavailable, Now: now})
+		r.Causes = why.DiagnoseNamespace(why.NamespaceEvidence{Namespace: ns, Remaining: content.Remaining, Unavailable: content.Unavailable, APIServices: content.APIServices, Now: now})
 		r.Healthy = len(r.Causes) == 0
 		return r
 	}

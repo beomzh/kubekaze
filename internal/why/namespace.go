@@ -27,7 +27,17 @@ type NamespaceEvidence struct {
 	Remaining []NsObject
 	// Unavailable are API groups the server could not list, e.g. "metrics.k8s.io/v1beta1".
 	Unavailable []string
+	// APIServices describe the unavailable ones when they could be read.
+	APIServices []APIServiceInfo
 	Now         time.Time
+}
+
+// APIServiceInfo is an aggregated API that does not answer.
+type APIServiceInfo struct {
+	Name    string `json:"name"`
+	Service string `json:"service,omitempty"` // namespace/name
+	Reason  string `json:"reason,omitempty"`
+	Message string `json:"message,omitempty"`
 }
 
 // namespaceGrace is how long a deletion may take before it is a problem.
@@ -66,6 +76,23 @@ func DiagnoseNamespace(ev NamespaceEvidence) []Cause {
 		if len(ev.Unavailable) > 0 {
 			evidence = append(evidence, "API group(s) not answering: "+strings.Join(ev.Unavailable, ", "))
 		}
+		hint := "A broken aggregated API (APIService) blocks every namespace deletion. Find it with `kubectl get apiservice | grep -v True`, then repair or restart what serves it (often metrics-server or an operator's API), or delete the APIService if its provider was uninstalled."
+		for _, s := range ev.APIServices {
+			line := "apiservice " + s.Name
+			if s.Service != "" {
+				line += " -> service " + s.Service
+			}
+			if s.Reason != "" {
+				line += ": " + s.Reason
+			}
+			evidence = append(evidence, line)
+			if s.Reason == "ServiceNotFound" {
+				hint = "The service behind this APIService no longer exists, so its provider is gone: delete the APIService (`kubectl delete apiservice " + s.Name + "`) and the stuck namespaces finish by themselves."
+				if ns, _, ok := strings.Cut(s.Service, "/"); ok && ns == ev.Namespace.Name {
+					hint += " This namespace held that service itself and is waiting for it."
+				}
+			}
+		}
 		if discovery != nil {
 			evidence = append(evidence, oneLine(discovery.Message))
 		}
@@ -73,7 +100,7 @@ func DiagnoseNamespace(ev NamespaceEvidence) []Cause {
 			Title:    "Some API groups do not answer, so the namespace controller cannot finish deleting",
 			Score:    95,
 			Evidence: evidence,
-			Hint:     "A broken aggregated API (APIService) blocks every namespace deletion. Find it with `kubectl get apiservice | grep -v True`, then repair or restart what serves it (often metrics-server or an operator's API), or delete the APIService if its provider was uninstalled.",
+			Hint:     hint,
 		})
 	}
 
