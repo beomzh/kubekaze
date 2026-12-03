@@ -6,6 +6,14 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
+
+### Added
+- `kubekaze sh` with no target, in a terminal, lists the running pods of the namespace (name, status, age) and lets you pick one with the arrow keys and Enter, like the list of `rm`. Pods that are not running or are being deleted are not offered. Without a terminal it still asks for a target.
+
+### Tests
+- `rm --status` has matched case-insensitively since 0.1.0 (`crashloopbackoff`, `CRASHLOOPBACKOFF` and `CrashLoopBackOff` select the same pods); a test now keeps it that way.
+
 ## [0.5.2] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
 
 ### Changed

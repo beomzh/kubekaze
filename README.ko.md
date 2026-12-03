@@ -24,7 +24,7 @@
 | `kubekaze ls [kind [name]]` | 네임스페이스를 한 화면으로 요약(워크로드, Job, Service, Ingress/Route, PVC, ConfigMap·Secret 이름. Secret 값은 절대 표시하지 않음). `ls deploy`처럼 한 종류만 자세히 | 사용 가능 |
 | `kubekaze why <pod\|deploy/x\|node/x\|ns/x>` | 파드, 워크로드, 노드에 대한 타임라인, 근거, 순위가 매겨진 의심 원인, 그리고 네임스페이스가 Terminating에서 끝나지 않는 이유(고장 난 APIService, finalizer) | 사용 가능 |
 | `kubekaze events -A --type Warning` | 전체 네임스페이스 이벤트를 시간순 정렬, `--summary`는 네임스페이스별 요약 | 사용 가능 |
-| `kubekaze sh <pod\|deploy/x>` | 동작하는 셸(bash/sh/ash)을 찾거나 임시 디버그 컨테이너 사용 | 사용 가능 |
+| `kubekaze sh <pod\|deploy/x>` | 동작하는 셸(bash/sh/ash)을 찾거나 임시 디버그 컨테이너 사용. 대상을 주지 않으면 실행 중인 파드를 목록에서 고릅니다 | 사용 가능 |
 | `kubekaze logs <pod\|deploy/x>` | 멀티 파드 tail, 재시작한 컨테이너의 이전 로그 포함 | 사용 가능 |
 | `kubekaze top [ns]` | metrics-server 기반 사용량 스냅샷: 노드 사용률(80% 초과는 빨강), `--sort cpu\|memory` 상위 파드와 limit 대비 비율, `top ns`는 네임스페이스별 합계, `-w`는 실시간 갱신 | 사용 가능 |
 | `kubekaze rm pods --status CrashLoopBackOff,Evicted` | 미리보기와 확인 후 일괄 삭제 | 사용 가능 |

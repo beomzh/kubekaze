@@ -24,7 +24,7 @@
 | `kubekaze ls [kind [name]]` | namespace を一画面で概観（ワークロード、Job、Service、Ingress/Route、PVC、ConfigMap と Secret の名前。Secret の値は表示しない）。`ls deploy` などは一種類だけを一覧 | 利用可 |
 | `kubekaze why <pod\|deploy/x\|node/x\|ns/x>` | Pod、ワークロード、ノードについて、タイムライン、根拠、可能性順の推定原因を表示。namespace が Terminating のまま終わらない理由（壊れた APIService、finalizer）も | 利用可 |
 | `kubekaze events -A --type Warning` | namespace をまたいで時刻順に並べたイベント。`--summary` は namespace ごとの要約 | 利用可 |
-| `kubekaze sh <pod\|deploy/x>` | 使えるシェル（bash/sh/ash）を自動で探す。なければ一時デバッグコンテナ | 利用可 |
+| `kubekaze sh <pod\|deploy/x>` | 使えるシェル（bash/sh/ash）を自動で探す。なければ一時デバッグコンテナ。対象を省略すると実行中の Pod を一覧から選べます | 利用可 |
 | `kubekaze logs <pod\|deploy/x>` | 複数 Pod のログ追跡。再起動したコンテナは前回の実行ログも含む | 利用可 |
 | `kubekaze top [ns]` | metrics-server による使用量スナップショット：ノードの割り当て可能量との比較（80% 超は赤）、`--sort cpu\|memory` の上位 Pod と limit に対する割合、`top ns` で namespace ごとの合計。`-w` でライブ表示 | 利用可 |
 | `kubekaze rm pods --status CrashLoopBackOff,Evicted` | プレビューと確認つきの一括削除 | 利用可 |
