@@ -11,6 +11,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 
+	"github.com/beomzh/kubekaze/internal/helm"
 	"github.com/beomzh/kubekaze/internal/podstatus"
 )
 
@@ -46,6 +47,7 @@ type Input struct {
 	Jobs         []batchv1.Job
 	Nodes        []corev1.Node
 	PVCs         []corev1.PersistentVolumeClaim
+	Helm         []helm.Release
 	Now          time.Time
 	// PendingGrace is how long Pending/ContainerCreating is tolerated.
 	PendingGrace time.Duration
@@ -67,6 +69,7 @@ func Analyze(in Input) []Finding {
 	out = append(out, pods(in)...)
 	out = append(out, jobs(in)...)
 	out = append(out, pvcs(in)...)
+	out = append(out, helmReleases(in)...)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Severity != out[j].Severity {
 			return out[i].Severity == Critical
@@ -276,6 +279,19 @@ func pvcs(in Input) []Finding {
 		case corev1.ClaimLost:
 			out = append(out, Finding{Severity: Critical, Kind: "PersistentVolumeClaim", Namespace: c.Namespace, Name: c.Name, Status: "Lost"})
 		}
+	}
+	return out
+}
+
+func helmReleases(in Input) []Finding {
+	var out []Finding
+	for _, i := range helm.Issues(in.Helm, in.Now) {
+		sev := Warning
+		if i.Critical {
+			sev = Critical
+		}
+		out = append(out, Finding{Severity: sev, Kind: "HelmRelease", Namespace: i.Release.Namespace, Name: i.Release.Name,
+			Status: i.Release.Status, Detail: i.Detail})
 	}
 	return out
 }

@@ -6,6 +6,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.5.0)
+
+### Added
+- `status`: Helm releases whose newest revision failed (critical when nothing ever succeeded, otherwise a warning that names the last good revision) or has been pending for over 15 minutes are reported. Releases are read from the labels and timestamps of their Secrets only, never the release body that holds the chart values.
+- `why <pod>`: shows the Helm release that manages the workload (revision, status, age) and, when that release failed or is stuck, adds it as a supporting cause.
+
 ## [0.4.0] - 2026-12-01
 
 Headline: more accurate diagnosis of dead pods and struggling clusters, found on a real OpenShift cluster. Includes everything from the unreleased 0.3.1 to 0.3.5.

@@ -92,6 +92,11 @@ func (a *app) collect(ctx context.Context, cs kubernetes.Interface, ns string, a
 		}
 		return err
 	})
+	run("helm releases", func() error {
+		rs, err := a.listHelm(ctx, ns, "")
+		in.Helm = rs
+		return err
+	})
 	// Nodes are cluster-wide, so they are checked in every scope. Users who may
 	// not list nodes (typical on OpenShift) are skipped quietly unless -A was asked.
 	if err := func() error {
@@ -111,7 +116,7 @@ func (a *app) collect(ctx context.Context, cs kubernetes.Interface, ns string, a
 }
 
 func (a *app) runStatus(ctx context.Context) error {
-	cs, err := a.opts.Clientset()
+	cs, err := a.clientset()
 	if err != nil {
 		return err
 	}
@@ -166,7 +171,7 @@ func (a *app) printFindings(findings []status.Finding, scope string) {
 		}
 		groups[f.Kind] = append(groups[f.Kind], f)
 	}
-	order := map[string]int{"Node": 0, "Deployment": 1, "StatefulSet": 2, "DaemonSet": 3, "Pod": 4, "Job": 5, "PersistentVolumeClaim": 6}
+	order := map[string]int{"Node": 0, "Deployment": 1, "StatefulSet": 2, "DaemonSet": 3, "Pod": 4, "Job": 5, "PersistentVolumeClaim": 6, "HelmRelease": 7}
 	sort.SliceStable(kinds, func(i, j int) bool { return order[kinds[i]] < order[kinds[j]] })
 
 	crit, warn := 0, 0

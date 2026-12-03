@@ -20,7 +20,7 @@ English | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [日本�
 
 | Command | What it does | State |
 |---------|--------------|-------|
-| `kubekaze status` | Only what is unhealthy: nodes (always checked), workloads, pods, jobs, PVCs. Exit code 3 when problems exist | available |
+| `kubekaze status` | Only what is unhealthy: nodes (always checked), workloads, pods, jobs, PVCs, failed or stuck Helm releases. Exit code 3 when problems exist | available |
 | `kubekaze ls [kind [name]]` | One-screen overview of the namespace (workloads, jobs, services, ingress/routes, PVCs, ConfigMap and Secret names; Secret values are never shown); `ls deploy` etc. lists one kind | available |
 | `kubekaze why <pod\|deploy/x\|node/x>` | Timeline, evidence and ranked suspected causes for a pod, a workload or a node | available |
 | `kubekaze events -A --type Warning` | Events sorted by time across namespaces; `--summary` per namespace | available |

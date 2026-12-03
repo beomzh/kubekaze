@@ -15,6 +15,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/beomzh/kubekaze/internal/events"
+	"github.com/beomzh/kubekaze/internal/helm"
 	"github.com/beomzh/kubekaze/internal/podstatus"
 	"github.com/beomzh/kubekaze/internal/redact"
 	"github.com/beomzh/kubekaze/internal/target"
@@ -60,12 +61,21 @@ type containerView struct {
 	Last     string `json:"lastTermination,omitempty"`
 }
 
+// helmView is the Helm release that manages the pod's workload.
+type helmView struct {
+	Release  string `json:"release"`
+	Revision int    `json:"revision"`
+	Status   string `json:"status"`
+	Updated  string `json:"updated"`
+}
+
 type whyReport struct {
 	Namespace  string          `json:"namespace"`
 	Pod        string          `json:"pod"`
 	Status     string          `json:"status"`
 	Age        string          `json:"age"`
 	Owners     []string        `json:"owners,omitempty"`
+	Helm       *helmView       `json:"helm,omitempty"`
 	Containers []containerView `json:"containers"`
 	Events     []events.Row    `json:"events"`
 	LogSource  string          `json:"logSource,omitempty"`
@@ -170,6 +180,7 @@ func (a *app) buildWhy(ctx context.Context, cs kubernetes.Interface, pod *corev1
 	}
 	owners, rolloutAge := a.ownerChain(ctx, cs, pod, now)
 	r.Owners = owners
+	helmCause := a.helmOf(ctx, cs, pod, owners, r, now)
 
 	for _, c := range pod.Status.ContainerStatuses {
 		v := containerView{Name: c.Name, Restarts: c.RestartCount, State: describeState(c.State)}
@@ -192,8 +203,66 @@ func (a *app) buildWhy(ctx context.Context, cs kubernetes.Interface, pod *corev1
 	r.LogSource, read, logContainer = a.failingLogs(ctx, cs, pod, f)
 	r.Logs = lastLines(read, f.logLines) // shown; the diagnosis looks further back
 	r.Causes = why.Diagnose(why.Evidence{Pod: pod, Events: r.Events, LogTail: read, LogContainer: logContainer, RolloutAge: rolloutAge, Now: now})
+	// a failed release explains a broken pod only together with a real problem
+	if helmCause != nil && len(r.Causes) > 0 {
+		r.Causes = append(r.Causes, *helmCause)
+	}
 	r.Healthy = len(r.Causes) == 0
 	return r, nil
+}
+
+// helmOf finds the Helm release that manages the pod's workload, from the
+// annotations Helm puts on what it installs, and fills in r.Helm. It returns a
+// cause when that release failed or is stuck.
+func (a *app) helmOf(ctx context.Context, cs kubernetes.Interface, pod *corev1.Pod, owners []string, r *whyReport, now time.Time) *why.Cause {
+	ann := pod.Annotations
+	if len(owners) > 0 {
+		kind, name, _ := strings.Cut(owners[len(owners)-1], "/")
+		var top map[string]string
+		switch kind {
+		case "Deployment":
+			if o, err := cs.AppsV1().Deployments(pod.Namespace).Get(ctx, name, metav1.GetOptions{}); err == nil {
+				top = o.Annotations
+			}
+		case "StatefulSet":
+			if o, err := cs.AppsV1().StatefulSets(pod.Namespace).Get(ctx, name, metav1.GetOptions{}); err == nil {
+				top = o.Annotations
+			}
+		case "DaemonSet":
+			if o, err := cs.AppsV1().DaemonSets(pod.Namespace).Get(ctx, name, metav1.GetOptions{}); err == nil {
+				top = o.Annotations
+			}
+		case "Job":
+			if o, err := cs.BatchV1().Jobs(pod.Namespace).Get(ctx, name, metav1.GetOptions{}); err == nil {
+				top = o.Annotations
+			}
+		}
+		if top["meta.helm.sh/release-name"] != "" {
+			ann = top
+		}
+	}
+	release, ns := ann["meta.helm.sh/release-name"], ann["meta.helm.sh/release-namespace"]
+	if release == "" {
+		return nil
+	}
+	if ns == "" {
+		ns = pod.Namespace
+	}
+	rs, err := a.listHelm(ctx, ns, "name="+release)
+	if err != nil {
+		return nil
+	}
+	cur, ok := helm.Pick(rs, ns, release)
+	if !ok {
+		return nil
+	}
+	r.Helm = &helmView{Release: release, Revision: cur.Revision, Status: cur.Status, Updated: events.Age(now.Sub(cur.Updated))}
+	for _, i := range helm.Issues(rs, now) {
+		return &why.Cause{Title: fmt.Sprintf("The Helm release %q that manages this workload is %s", release, i.Release.Status), Score: 55,
+			Evidence: []string{i.Detail},
+			Hint:     "The cluster may not match what the chart intends. Look at `helm history " + release + " -n " + ns + "` and the failed upgrade's error, then fix and upgrade again or roll back."}
+	}
+	return nil
 }
 
 func orDash(s string) string {
@@ -380,6 +449,9 @@ func (a *app) printWhy(r *whyReport) {
 	fmt.Fprintf(a.out, "%s %s/%s   %s   age %s\n", a.pal.Bold("Pod"), term.SafeText(r.Namespace), term.SafeText(r.Pod), st, r.Age)
 	if len(r.Owners) > 0 {
 		fmt.Fprintf(a.out, "Owner: %s\n", term.SafeText(strings.Join(r.Owners, " -> ")))
+	}
+	if h := r.Helm; h != nil {
+		fmt.Fprintf(a.out, "Helm release: %s (revision %d, %s, %s ago)\n", term.SafeText(h.Release), h.Revision, term.SafeText(h.Status), h.Updated)
 	}
 	fmt.Fprintln(a.out)
 
