@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -33,7 +34,7 @@ func pageEvents(list listEvents, fieldSelector string, max int) (eventList, erro
 	for {
 		page, err := list(opts)
 		if err != nil {
-			if len(out.items) > 0 && apierrors.IsResourceExpired(err) {
+			if len(out.items) > 0 && (apierrors.IsResourceExpired(err) || errors.Is(err, context.DeadlineExceeded)) {
 				out.partial = true
 				return out, nil
 			}

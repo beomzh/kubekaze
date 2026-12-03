@@ -133,3 +133,10 @@ func TestPickLabelsKeepNameFirst(t *testing.T) {
 		t.Errorf("label = %q", labels[1])
 	}
 }
+
+func TestSlowListingIsExplainedWithTheWayOut(t *testing.T) {
+	msg := listFailure("events", context.DeadlineExceeded)
+	if !strings.Contains(msg, "took longer than") || !strings.Contains(msg, "--no-summary") {
+		t.Errorf("msg = %q", msg)
+	}
+}

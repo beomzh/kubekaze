@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -49,6 +50,15 @@ func TestPageEventsStopsAtTheCapAndOnExpiredToken(t *testing.T) {
 	got, err = pageEvents(pages(2, apierrors.NewResourceExpired("too old"), &seen), "", 0)
 	if err != nil || !got.partial || len(got.items) != 2*eventPage {
 		t.Fatalf("expired: err=%v partial=%v items=%d", err, got.partial, len(got.items))
+	}
+	seen = nil
+	got, err = pageEvents(pages(3, context.DeadlineExceeded, &seen), "", 0)
+	if err != nil || !got.partial || len(got.items) != 3*eventPage {
+		t.Fatalf("deadline after some pages keeps what was read: err=%v partial=%v items=%d", err, got.partial, len(got.items))
+	}
+	seen = nil
+	if _, err = pageEvents(pages(0, context.DeadlineExceeded, &seen), "", 0); err == nil {
+		t.Error("a deadline before anything was read is an error")
 	}
 	seen = nil
 	if _, err = pageEvents(pages(1, errors.New("boom"), &seen), "", 0); err == nil {

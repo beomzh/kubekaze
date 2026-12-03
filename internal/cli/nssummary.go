@@ -3,9 +3,12 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -40,6 +43,10 @@ type nsSummaries struct {
 // summarizeNamespaces lists pods and events once, cluster-wide, and folds them
 // into one summary per name. A forbidden (or otherwise failing) list is not an
 // error: that part is marked unknown (-1) and a note says why.
+// summaryBudget is how long the summary may take. On a slow cluster the lists
+// can run for a minute, and the picker should not wait for them.
+const summaryBudget = 8 * time.Second
+
 func summarizeNamespaces(ctx context.Context, cs kubernetes.Interface, names []string, current string, now time.Time) nsSummaries {
 	res := nsSummaries{Items: make([]nsSummary, len(names))}
 	idx := make(map[string]int, len(names))
@@ -47,14 +54,28 @@ func summarizeNamespaces(ctx context.Context, cs kubernetes.Interface, names []s
 		res.Items[i] = nsSummary{Name: n, Current: n == current}
 		idx[n] = i
 	}
+	ctx, cancel := context.WithTimeout(ctx, summaryBudget)
+	defer cancel()
 
-	pods, err := cs.CoreV1().Pods(metav1.NamespaceAll).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		res.Notes = append(res.Notes, "pods not shown: "+listFailure("pods", err))
-		for i := range res.Items {
-			res.Items[i].Pods, res.Items[i].Unhealthy = -1, -1
+	var mu sync.Mutex
+	note := func(s string) {
+		mu.Lock()
+		res.Notes = append(res.Notes, s)
+		mu.Unlock()
+	}
+	// pods and events are listed at the same time; they fill different fields
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		pods, err := cs.CoreV1().Pods(metav1.NamespaceAll).List(ctx, metav1.ListOptions{})
+		if err != nil {
+			note("pods not shown: " + listFailure("pods", err))
+			for i := range res.Items {
+				res.Items[i].Pods, res.Items[i].Unhealthy = -1, -1
+			}
+			return
 		}
-	} else {
 		for _, p := range pods.Items {
 			if i, ok := idx[p.Namespace]; ok {
 				res.Items[i].Pods++
@@ -69,49 +90,48 @@ func summarizeNamespaces(ctx context.Context, cs kubernetes.Interface, names []s
 				}
 			}
 		}
-	}
-
-	// Only warnings, a page at a time and capped: listing every event of every
-	// namespace in one response is hard on a struggling cluster.
-	evs, err := readEvents(ctx, cs, metav1.NamespaceAll, "type=Warning", maxSummaryEvents)
-	if err != nil {
-		res.Notes = append(res.Notes, "events not shown: "+listFailure("events", err))
-		for i := range res.Items {
-			res.Items[i].Warnings = -1
-		}
-		return res
-	}
-	rows := make([]events.Row, 0, len(evs.items))
-	for _, e := range evs.items {
-		rows = append(rows, events.FromCore(e))
-	}
-	last := ""
-	if evs.partial && len(rows) > 0 {
-		last = rows[len(rows)-1].Namespace
-		res.Notes = append(res.Notes, fmt.Sprintf("too many warning events (stopped after %d): warning counts are shown only for namespaces read completely", len(rows)))
-		for i := range res.Items {
-			if !readCompletely(res.Items[i].Name, last) {
+	}()
+	go func() {
+		defer wg.Done()
+		// Only warnings, a page at a time and capped: listing every event of every
+		// namespace in one response is hard on a struggling cluster.
+		evs, err := readEvents(ctx, cs, metav1.NamespaceAll, "type=Warning", maxSummaryEvents)
+		if err != nil {
+			note("events not shown: " + listFailure("events", err))
+			for i := range res.Items {
 				res.Items[i].Warnings = -1
 			}
+			return
 		}
-	}
-	rows = events.Filter{Types: []string{"Warning"}, Since: warningWindow, Now: now}.Apply(rows)
-	for _, r := range events.Collapse(rows) {
-		if i, ok := idx[r.Namespace]; ok && res.Items[i].Warnings >= 0 {
-			res.Items[i].Warnings++
+		rows := make([]events.Row, 0, len(evs.items))
+		for _, e := range evs.items {
+			rows = append(rows, events.FromCore(e))
 		}
-	}
+		if evs.partial && len(rows) > 0 {
+			last := rows[len(rows)-1].Namespace
+			note(fmt.Sprintf("warning events were only read in part (%d, the cluster has too many or is slow): counts are shown only for namespaces read completely", len(rows)))
+			for i := range res.Items {
+				if !readCompletely(res.Items[i].Name, last) {
+					res.Items[i].Warnings = -1
+				}
+			}
+		}
+		rows = events.Filter{Types: []string{"Warning"}, Since: warningWindow, Now: now}.Apply(rows)
+		for _, r := range events.Collapse(rows) {
+			if i, ok := idx[r.Namespace]; ok && res.Items[i].Warnings >= 0 {
+				res.Items[i].Warnings++
+			}
+		}
+	}()
+	wg.Wait()
+	sort.Strings(res.Notes)
 	return res
 }
 
-// maxSummaryEvents caps how many warning events the namespace summary reads.
-const maxSummaryEvents = 50000
-
-// readCompletely reports whether all events of ns came before the point where a
-// list ordered by "namespace/name" stopped, inside the namespace last.
-func readCompletely(ns, last string) bool { return ns+"/" < last+"/" }
-
 func listFailure(what string, err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Sprintf("the cluster took longer than %s to list %s (use --no-summary for the plain list)", summaryBudget, what)
+	}
 	if apierrors.IsForbidden(err) {
 		return "you are not allowed to list " + what + " cluster-wide"
 	}
@@ -201,3 +221,10 @@ func plainSummaries(names []string, current string) nsSummaries {
 	}
 	return res
 }
+
+// maxSummaryEvents caps how many warning events the namespace summary reads.
+const maxSummaryEvents = 50000
+
+// readCompletely reports whether all events of ns came before the point where a
+// list ordered by "namespace/name" stopped, inside the namespace last.
+func readCompletely(ns, last string) bool { return ns+"/" < last+"/" }
