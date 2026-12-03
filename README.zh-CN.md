@@ -106,6 +106,14 @@ kubekaze completion bash         # 或只打印脚本：bash、zsh、fish、powe
 
 使用 `alias kk=kubekaze`？Shell 按命令名绑定补全，所以需要告诉 kubekaze 这个别名：`kubekaze completion install --alias kk`。`--alias` 只负责接上补全，并不会创建 `kk` 命令，请先自行定义（在 `~/.bashrc` 中写 `alias kk=kubekaze`，或建立符号链接）。它等同于 `complete -F __start_kubekaze kk`；对 bash 和 fish 还会写一个以别名命名的小文件（`.../completions/kk`、`kk.fish`），因为它们按你输入的名字加载补全文件。也可以在 `~/.bashrc` 中加入 `source <(kubekaze completion bash --alias kk)`。
 
+只需粘贴一次即可定义 `kk` 并启用其补全（bash；zsh 使用 `~/.zshrc` 和 `zsh`）：
+
+```bash
+echo 'alias kk=kubekaze' >> ~/.bashrc
+echo 'source <(kubekaze completion bash --alias kk)' >> ~/.bashrc
+source ~/.bashrc
+```
+
 可补全命令、选项、context、命名空间、Pod 和工作负载（`deploy/...`），内容从当前指向的集群实时查询。命令和选项拼错时会提示 "Did you mean"，每个命令的 `--help` 都有详细说明和示例（退出码和环境变量见 `kubekaze --help`）。
 
 ## 适用环境

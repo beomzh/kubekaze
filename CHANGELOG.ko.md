@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-03 (미배포, 태그 없음, 다음 마이너 릴리즈인 0.6.0에 포함 예정)
+
+### 변경
+- `completion install --alias kk`가 별칭을 정의해야 한다고만 말하지 않고, 사용 중인 셸에 맞춰 그대로 붙여 넣을 명령(`echo 'alias kk=kubekaze' >> ~/.bashrc`, `source ~/.bashrc`, zsh·fish·PowerShell 해당 명령)을 출력합니다. `completion --help`, `completion install --help`, README에도 같은 명령을 넣었습니다.
+
 ## [0.5.1] - 2026-12-03 (미배포, 태그 없음, 다음 마이너 릴리즈인 0.6.0에 포함 예정)
 
 ### 수정

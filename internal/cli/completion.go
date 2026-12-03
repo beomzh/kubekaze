@@ -104,12 +104,14 @@ Or load it yourself:
   fish        kubekaze completion fish | source
   powershell  kubekaze completion powershell | Out-String | Invoke-Expression
 
-Using an alias (alias kk=kubekaze)? Shells bind completion to the command name,
-so the alias needs to be named explicitly. --alias only wires up completion; it
-does not create the alias or the command kk (see "completion install --help"):
+Want a short name such as kk? Shells bind completion to the command name, so
+the alias must be defined and then named to kubekaze. Paste this once (bash):
 
-  source <(kubekaze completion bash --alias kk)
-  kubekaze completion install --alias kk
+` + aliasSetup("kk", "bash", true) + `
+
+zsh uses ~/.zshrc and "completion zsh"; fish and PowerShell: see
+"kubekaze completion install --help". --alias only wires up completion for a name:
+it never creates the command kk, so the alias line above is needed.
 
 Pod, namespace and context names are looked up live from the cluster you are
 pointed at, so completion needs a working kubeconfig (it stays quiet if not).`,
@@ -165,8 +167,22 @@ With --alias kk, bash and fish also get a tiny file named after the alias
 by the name you type. zsh lists the alias inside its single file.
 
 --alias does not create the command kk. It only makes completion work for a name
-you already have. If kk is not defined yet, add alias kk=kubekaze to ~/.bashrc or
-~/.zshrc (fish: alias kk kubekaze), or link the binary: ln -s "$(command -v kubekaze)" ~/bin/kk
+you already have, so define it too. Paste the lines for your shell, with
+"completion install --alias kk" run before them:
+
+  bash        (completion install already wrote the completion part)
+` + aliasSetup("kk", "bash", false) + `
+
+  zsh
+` + aliasSetup("kk", "zsh", false) + `
+
+  fish
+` + aliasSetup("kk", "fish", false) + `
+
+  PowerShell
+` + aliasSetup("kk", "powershell", false) + `
+
+Or link the binary instead:  ln -s "$(command -v kubekaze)" ~/bin/kk
 
 Nothing outside your home directory is touched, and an existing file that does
 not look like a kubekaze completion is left alone unless --force is given.
@@ -209,7 +225,7 @@ Prefer your own startup file? Skip install and add one line to ~/.bashrc (or
 			}
 			fmt.Fprintln(a.out, res.note)
 			if installAlias != "" {
-				fmt.Fprintln(a.out, aliasReminder(installAlias))
+				fmt.Fprintln(a.out, aliasReminder(installAlias, sh))
 			}
 			return nil
 		},
@@ -624,11 +640,54 @@ func (a *app) newVersionCmd() *cobra.Command {
 	}
 }
 
+// rcFile is where each shell reads its startup commands.
+func rcFile(shell string) string {
+	switch shell {
+	case "zsh":
+		return "~/.zshrc"
+	case "fish":
+		return "~/.config/fish/config.fish"
+	case "powershell":
+		return "$PROFILE"
+	}
+	return "~/.bashrc"
+}
+
+// aliasSetup returns commands to paste into a terminal that define the alias
+// and, with completion set, enable its completion from the startup file.
+// completion false suits "completion install", which already wrote that part.
+func aliasSetup(alias, shell string, completion bool) string {
+	rc := rcFile(shell)
+	var b strings.Builder
+	switch shell {
+	case "fish":
+		fmt.Fprintf(&b, "  alias --save %s kubekaze\n", alias)
+		if completion {
+			fmt.Fprintf(&b, "  echo 'kubekaze completion fish --alias %s | source' >> %s\n", alias, rc)
+		}
+	case "powershell":
+		fmt.Fprintf(&b, "  Add-Content $PROFILE 'Set-Alias %s kubekaze'\n", alias)
+		if completion {
+			fmt.Fprintf(&b, "  Add-Content $PROFILE 'kubekaze completion powershell --alias %s | Out-String | Invoke-Expression'\n", alias)
+		}
+	default:
+		fmt.Fprintf(&b, "  echo 'alias %s=kubekaze' >> %s\n", alias, rc)
+		if completion {
+			fmt.Fprintf(&b, "  echo 'source <(kubekaze completion %s --alias %s)' >> %s\n", shell, alias, rc)
+		}
+		fmt.Fprintf(&b, "  source %s\n", rc)
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
 // aliasReminder says what --alias does not do: it wires up completion for the
 // name but does not define the name. A shell alias cannot be detected from here,
-// so the reminder is always shown.
-func aliasReminder(alias string) string {
-	return fmt.Sprintf("Note: --alias only enables completion for %[1]s. It does not create the command. If %[1]s is not defined yet:\n  alias %[1]s=kubekaze        (add to ~/.bashrc or ~/.zshrc; fish: alias %[1]s kubekaze)\n  or link the binary:  ln -s \"$(command -v kubekaze)\" ~/bin/%[1]s", alias)
+// so the reminder is always shown, with the commands that define it.
+func aliasReminder(alias, shell string) string {
+	if shell == "" {
+		shell = "bash"
+	}
+	return fmt.Sprintf("Note: --alias only enables completion for %[1]s. It does not create the command, so define it too (copy and paste):\n\n%[2]s\n\nOr link the binary instead:  ln -s \"$(command -v kubekaze)\" ~/bin/%[1]s", alias, aliasSetup(alias, shell, false))
 }
 
 func aliasLoadLine(shell string) string {
