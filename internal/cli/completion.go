@@ -575,7 +575,34 @@ func (a *app) completeRmArgs(cmd *cobra.Command, args []string, toComplete strin
 }
 
 func fixed(vals ...string) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
-	return cobra.FixedCompletions(vals, cobra.ShellCompDirectiveNoFileComp)
+	return func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		return foldComplete(vals, toComplete), cobra.ShellCompDirectiveNoFileComp
+	}
+}
+
+// foldComplete returns the values that start with what was typed, ignoring
+// case. The shell compares case-sensitively and would drop "Warning" after
+// "warn", so a candidate typed in another case keeps the typed letters. Values
+// after a comma ("BackOff,fail") are completed on their own.
+func foldComplete(vals []string, toComplete string) []string {
+	head, tail := "", toComplete
+	if i := strings.LastIndex(toComplete, ","); i >= 0 {
+		head, tail = toComplete[:i+1], toComplete[i+1:]
+	}
+	var out []string
+	for _, v := range vals {
+		switch {
+		case strings.HasPrefix(v, tail):
+			out = append(out, head+v)
+		case len(v) >= len(tail) && strings.EqualFold(v[:len(tail)], tail):
+			rest := v[len(tail):]
+			if tail == strings.ToLower(tail) {
+				rest = strings.ToLower(rest)
+			}
+			out = append(out, head+tail+rest)
+		}
+	}
+	return out
 }
 
 func fixedArgs(vals ...string) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
@@ -622,6 +649,7 @@ func (a *app) registerCompletions(root *cobra.Command) {
 	flag("rm", "status", statuses)
 	flag("events", "sort", fixed(events.SortKeys...))
 	flag("events", "type", fixed("Warning", "Normal"))
+	flag("events", "reason", fixed("BackOff", "FailedScheduling", "Unhealthy", "Failed", "FailedMount", "FailedCreate", "Evicted", "OOMKilling", "Killing", "Pulling", "Pulled", "Created", "Started", "ScalingReplicaSet"))
 	flag("changes", "since", fixed("30m", "1h", "3h", "1d", "7d"))
 	flag("events", "since", fixed("10m", "30m", "1h", "2h", "1d"))
 	flag("rm", "older-than", fixed("10m", "30m", "1h", "2h", "1d"))

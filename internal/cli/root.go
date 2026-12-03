@@ -83,6 +83,7 @@ func (a *app) newRoot() *cobra.Command {
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			a.parsed = true
+			a.output = strings.ToLower(a.output) // values are matched ignoring case
 			if a.output != "text" && a.output != "json" {
 				return fmt.Errorf("invalid --output %q (want text or json)", a.output)
 			}

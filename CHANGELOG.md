@@ -6,6 +6,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.7.0)
+
+### Fixed
+- Letter case no longer matters when typing values. Tab completion offered nothing for `--type warn`, `--status crash` or `--reason back` (the shell compares case-sensitively); it now completes them, also after a comma (`--reason BackOff,fail`). `--reason` gained completion for common reasons. `--sort`, `-o`, and the words `pods` / `rm PODS` accept any case. Filtering by `--type`, `--reason` and `--status` already ignored case.
+
 ## [0.6.0] - 2026-12-03
 
 Headline: pick pods from a list with `sh`, `logs pods` and `why pods`; copy-paste alias setup; and the fix that makes `sh` work again where the WebSocket connection is refused. Includes everything from the unreleased 0.5.1 to 0.5.5.
