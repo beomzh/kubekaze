@@ -6,39 +6,25 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
-## [0.5.5] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
+## [0.6.0] - 2026-12-03
+
+Headline: pick pods from a list with `sh`, `logs pods` and `why pods`; copy-paste alias setup; and the fix that makes `sh` work again where the WebSocket connection is refused. Includes everything from the unreleased 0.5.1 to 0.5.5.
 
 ### Added
 - `kubekaze logs pods` and `kubekaze why pods` (also `logs` / `why` with no target) open a list of the namespace's pods in a terminal, like `rm pods`: Tab marks pods, Enter confirms. `why` lists unhealthy pods first, then pods that restarted; `logs` tails all marked pods together. Without a terminal they still ask for a target. `pods` is offered by tab completion.
-
-## [0.5.4] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
-
-### Fixed
-- `sh <pod> -- <command>` (and the shell itself) failed with "unable to upgrade streaming request: websocket: bad handshake (403 Forbidden)" wherever the WebSocket connection is refused (a proxy or load balancer in front of the API server, or RBAC that allows `create` but not `get` on `pods/exec`). The fallback to SPDY, which `kubectl exec` uses, was checked with the wrong package since client-go 0.37 moved the error type, so it never happened (a regression of 0.4.2). It works again, and a refused connection never runs the command, so it still runs once.
+- `kubekaze sh` with no target, in a terminal, lists the running pods of the namespace (name, status, age) and lets you pick one with the arrow keys and Enter, like the list of `rm`. Pods that are not running or are being deleted are not offered. Without a terminal it still asks for a target.
+- `why` and `logs` accept the kind and the name as two words, like kubectl: `kubekaze why pod api-7d9f` is the same as `pod/api-7d9f` (`deploy api`, `ns shop` work too), and tab completion offers the names after the kind word. Anything else with two arguments is refused with a message that shows the forms that work.
 
 ### Changed
 - `ns`: the pod and warning counts are read at the same time and given 8 seconds. On a slow cluster the picker used to wait up to a minute; now it appears after at most 8 seconds, showing what was read in time (warning counts only for the namespaces read completely) and saying so (`--no-summary` skips the lists).
+- `completion install --alias kk` now prints the commands to paste for your shell (`echo 'alias kk=kubekaze' >> ~/.bashrc` and `source ~/.bashrc`; zsh, fish and PowerShell equivalents) instead of only saying the alias must be defined. `completion --help`, `completion install --help` and the README show the same copy-paste lines.
 
-## [0.5.3] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
-
-### Added
-- `kubekaze sh` with no target, in a terminal, lists the running pods of the namespace (name, status, age) and lets you pick one with the arrow keys and Enter, like the list of `rm`. Pods that are not running or are being deleted are not offered. Without a terminal it still asks for a target.
+### Fixed
+- `sh <pod> -- <command>` (and the shell itself) failed with "unable to upgrade streaming request: websocket: bad handshake (403 Forbidden)" wherever the WebSocket connection is refused (a proxy or load balancer in front of the API server, or RBAC that allows `create` but not `get` on `pods/exec`). The fallback to SPDY, which `kubectl exec` uses, was checked with the wrong package since client-go 0.37 moved the error type, so it never happened (a regression of 0.4.2). It works again, and a refused connection never runs the command, so it still runs once.
+- Tab completion did nothing after `pod/` (and `ns/` offered no names). `pod/` is now offered and completes pod names; `why ns/<TAB>` completes namespaces.
 
 ### Tests
 - `rm --status` has matched case-insensitively since 0.1.0 (`crashloopbackoff`, `CRASHLOOPBACKOFF` and `CrashLoopBackOff` select the same pods); a test now keeps it that way.
-
-## [0.5.2] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
-
-### Changed
-- `completion install --alias kk` now prints the commands to paste for your shell (`echo 'alias kk=kubekaze' >> ~/.bashrc` and `source ~/.bashrc`; zsh, fish and PowerShell equivalents) instead of only saying the alias must be defined. `completion --help`, `completion install --help` and the README show the same copy-paste lines.
-
-## [0.5.1] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
-
-### Fixed
-- Tab completion did nothing after `pod/` (and `ns/` offered no names). `pod/` is now offered and completes pod names; `why ns/<TAB>` completes namespaces.
-
-### Added
-- `why` and `logs` accept the kind and the name as two words, like kubectl: `kubekaze why pod api-7d9f` is the same as `pod/api-7d9f` (`deploy api`, `ns shop` work too), and tab completion offers the names after the kind word. Anything else with two arguments is refused with a message that shows the forms that work.
 
 ## [0.5.0] - 2026-12-03
 
