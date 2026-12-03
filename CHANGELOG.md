@@ -6,6 +6,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
+
+### Changed
+- `completion install --alias kk` now prints the commands to paste for your shell (`echo 'alias kk=kubekaze' >> ~/.bashrc` and `source ~/.bashrc`; zsh, fish and PowerShell equivalents) instead of only saying the alias must be defined. `completion --help`, `completion install --help` and the README show the same copy-paste lines.
+
 ## [0.5.1] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
 
 ### Fixed

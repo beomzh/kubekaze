@@ -106,6 +106,14 @@ kubekaze completion bash         # またはスクリプトを出力：bash、zs
 
 `alias kk=kubekaze` を使っていますか？ シェルは補完をコマンド名に結び付けるため、エイリアスを kubekaze に伝える必要があります：`kubekaze completion install --alias kk`。`--alias` は補完をつなぐだけで `kk` コマンドは作りません。先に自分で定義してください（`~/.bashrc` に `alias kk=kubekaze`、またはシンボリックリンク）。これは `complete -F __start_kubekaze kk` と同じです。bash と fish は入力した名前で補完ファイルを読み込むため、エイリアス名の小さなファイル（`.../completions/kk`、`kk.fish`）も書き込みます。`~/.bashrc` に `source <(kubekaze completion bash --alias kk)` を書く方法もあります。
 
+`kk` を定義して補完も有効にするには、一度だけ貼り付けてください（bash の例。zsh は `~/.zshrc` と `zsh`）：
+
+```bash
+echo 'alias kk=kubekaze' >> ~/.bashrc
+echo 'source <(kubekaze completion bash --alias kk)' >> ~/.bashrc
+source ~/.bashrc
+```
+
 コマンド、フラグ、context、namespace、Pod、ワークロード（`deploy/...`）を、指しているクラスターからその場で取得して補完します。コマンドやフラグの打ち間違いには "Did you mean" の提案が出ます。どのコマンドも `--help` に詳しい説明と例があります（終了コードと環境変数は `kubekaze --help`）。
 
 ## 対応環境

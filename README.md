@@ -104,6 +104,14 @@ Prefer your own startup file? Skip `install` and put `source <(kubekaze completi
 
 Using `alias kk=kubekaze`? Shells bind completion to the command name, so tell kubekaze about the alias: `kubekaze completion install --alias kk`. `--alias` only wires up completion; it does not create the `kk` command, so define it first (`alias kk=kubekaze` in `~/.bashrc`, or a symlink). This is the same as `complete -F __start_kubekaze kk`; for bash and fish it also writes a small file named after the alias (`.../completions/kk`, `kk.fish`), because they load completion files by the name you type. Or in `~/.bashrc`: `source <(kubekaze completion bash --alias kk)`.
 
+Paste this once to define `kk` and enable its completion (bash; zsh uses `~/.zshrc` and `zsh`):
+
+```bash
+echo 'alias kk=kubekaze' >> ~/.bashrc
+echo 'source <(kubekaze completion bash --alias kk)' >> ~/.bashrc
+source ~/.bashrc
+```
+
 Completes commands, flags, contexts, namespaces, pods and workloads (`deploy/...`), looked up live from the cluster you point at. Mistyped commands and flags get a "Did you mean" hint, and every command has a detailed description and examples in `--help` (also `kubekaze --help` for exit codes and environment variables).
 
 ## Works with

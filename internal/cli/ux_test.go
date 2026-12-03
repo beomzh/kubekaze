@@ -232,8 +232,8 @@ func TestCompletionAlias(t *testing.T) {
 }
 
 func TestInstallAliasSaysItDoesNotCreateTheCommand(t *testing.T) {
-	r := aliasReminder("kk")
-	for _, want := range []string{"does not create the command", "alias kk=kubekaze", "ln -s"} {
+	r := aliasReminder("kk", "bash")
+	for _, want := range []string{"does not create the command", "echo 'alias kk=kubekaze' >> ~/.bashrc", "source ~/.bashrc", "ln -s"} {
 		if !strings.Contains(r, want) {
 			t.Errorf("reminder lacks %q:\n%s", want, r)
 		}
@@ -307,5 +307,29 @@ func TestShDebugWithCommandIsRefused(t *testing.T) {
 	code, _, errs := run("sh", "mypod", "--debug", "--", "id")
 	if code == 0 || !strings.Contains(errs, "cannot be combined") {
 		t.Errorf("--debug with a command must be refused, got exit=%d %q", code, errs)
+	}
+}
+
+func TestAliasSetupPerShell(t *testing.T) {
+	for _, c := range []struct {
+		shell      string
+		completion bool
+		want       []string
+	}{
+		{"bash", true, []string{"echo 'alias kk=kubekaze' >> ~/.bashrc", "echo 'source <(kubekaze completion bash --alias kk)' >> ~/.bashrc", "source ~/.bashrc"}},
+		{"bash", false, []string{"echo 'alias kk=kubekaze' >> ~/.bashrc", "source ~/.bashrc"}},
+		{"zsh", true, []string{">> ~/.zshrc", "kubekaze completion zsh --alias kk"}},
+		{"fish", true, []string{"alias --save kk kubekaze", "config.fish"}},
+		{"powershell", true, []string{"Set-Alias kk kubekaze", "$PROFILE"}},
+	} {
+		got := aliasSetup("kk", c.shell, c.completion)
+		for _, w := range c.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s/%v lacks %q:\n%s", c.shell, c.completion, w, got)
+			}
+		}
+		if !c.completion && strings.Contains(got, "kubekaze completion") {
+			t.Errorf("%s: the completion line is for the help text only:\n%s", c.shell, got)
+		}
 	}
 }
