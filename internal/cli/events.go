@@ -132,6 +132,7 @@ func serverSelector(fieldSelector string, types []string) string {
 }
 
 func (a *app) runEvents(ctx context.Context, f eventsFlags) error {
+	f.sortKey = strings.ToLower(f.sortKey)
 	valid := false
 	for _, k := range events.SortKeys {
 		if f.sortKey == k {

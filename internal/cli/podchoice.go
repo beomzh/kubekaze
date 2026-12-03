@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -14,7 +15,7 @@ import (
 )
 
 // podsWord reports whether ref asks for the pod list ("pods"), as in "rm pods".
-func podsWord(ref string) bool { return ref == "pods" }
+func podsWord(ref string) bool { return strings.EqualFold(ref, "pods") }
 
 // orderForChoice sorts pods for the picker: with problemsFirst the unhealthy
 // ones (then those that restarted) come first, otherwise by name.

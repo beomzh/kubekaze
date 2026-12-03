@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -44,6 +45,7 @@ func (a *app) newTopCmd() *cobra.Command {
 				}
 				f.byNamespace = true
 			}
+			f.sortKey = strings.ToLower(f.sortKey)
 			if f.sortKey != usage.SortCPU && f.sortKey != usage.SortMemory {
 				return fmt.Errorf("invalid --sort %q (want cpu or memory)", f.sortKey)
 			}
