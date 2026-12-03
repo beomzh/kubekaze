@@ -396,18 +396,57 @@ var workloadPrefixes = map[string]string{
 	"ds": "daemonset", "daemonset": "daemonset",
 	"job": "job", "jobs": "job",
 	"node": "node", "nodes": "node", "no": "node",
+	"pod": "pod", "pods": "pod", "po": "pod",
+	"ns": "namespace", "namespace": "namespace", "namespaces": "namespace", "project": "namespace", "projects": "namespace",
+}
+
+// kindWord reports whether s is a resource kind word such as pod or deploy,
+// which may be written before the name ("pod NAME") as well as joined ("pod/NAME").
+func kindWord(s string) bool {
+	if strings.Contains(s, "/") {
+		return false
+	}
+	_, ok := workloadPrefixes[strings.ToLower(s)]
+	return ok
+}
+
+// joinKindArgs turns "pod NAME" into "pod/NAME". One argument is returned as it is.
+func joinKindArgs(args []string) ([]string, error) {
+	switch {
+	case len(args) == 2 && kindWord(args[0]):
+		return []string{args[0] + "/" + args[1]}, nil
+	case len(args) > 1:
+		return nil, fmt.Errorf("unexpected argument %q: give one target, a pod name or kind/name such as pod/NAME or deploy/NAME", args[1])
+	}
+	return args, nil
 }
 
 // completeTargets completes pod names and workload references (deploy/x).
 func (a *app) completeTargets(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	if len(args) == 1 && kindWord(args[0]) {
+		return a.namesAfterKind(cmd, args[0], toComplete, true, false)
+	}
 	if len(args) > 0 {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
 	return a.targetNames(cmd, toComplete, true, false)
 }
 
+// namesAfterKind completes the name in "kind NAME" by reusing the "kind/NAME" completion.
+func (a *app) namesAfterKind(cmd *cobra.Command, kind, toComplete string, workloads, nodes bool) ([]string, cobra.ShellCompDirective) {
+	got, dir := a.targetNames(cmd, kind+"/"+toComplete, workloads, nodes)
+	var out []string
+	for _, g := range got {
+		out = append(out, strings.TrimPrefix(g, kind+"/"))
+	}
+	return out, dir &^ cobra.ShellCompDirectiveNoSpace
+}
+
 // completeWhyTargets is completeTargets plus nodes: why also explains nodes.
 func (a *app) completeWhyTargets(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	if len(args) == 1 && kindWord(args[0]) {
+		return a.namesAfterKind(cmd, args[0], toComplete, true, true)
+	}
 	if len(args) > 0 {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
@@ -456,6 +495,23 @@ func (a *app) targetNames(cmd *cobra.Command, toComplete string, workloads, node
 					names = append(names, o.Name)
 				}
 			}
+		case "pod":
+			l, err := cs.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{})
+			if err == nil {
+				for _, o := range l.Items {
+					names = append(names, o.Name)
+				}
+			}
+		case "namespace":
+			if !nodes { // namespaces are explained by why only
+				return nil, cobra.ShellCompDirectiveNoFileComp
+			}
+			l, err := cs.CoreV1().Namespaces().List(ctx, metav1.ListOptions{})
+			if err == nil {
+				for _, o := range l.Items {
+					names = append(names, o.Name)
+				}
+			}
 		case "node":
 			if !nodes {
 				return nil, cobra.ShellCompDirectiveNoFileComp
@@ -485,7 +541,7 @@ func (a *app) targetNames(cmd *cobra.Command, toComplete string, workloads, node
 	}
 	dir := cobra.ShellCompDirectiveNoFileComp
 	if workloads {
-		out = append(out, "deploy/", "sts/", "ds/", "job/")
+		out = append(out, "pod/", "deploy/", "sts/", "ds/", "job/")
 		if nodes {
 			out = append(out, "node/", "nodes", "ns/", "ns")
 		}

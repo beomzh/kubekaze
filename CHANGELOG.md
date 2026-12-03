@@ -6,6 +6,14 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.6.0)
+
+### Fixed
+- Tab completion did nothing after `pod/` (and `ns/` offered no names). `pod/` is now offered and completes pod names; `why ns/<TAB>` completes namespaces.
+
+### Added
+- `why` and `logs` accept the kind and the name as two words, like kubectl: `kubekaze why pod api-7d9f` is the same as `pod/api-7d9f` (`deploy api`, `ns shop` work too), and tab completion offers the names after the kind word. Anything else with two arguments is refused with a message that shows the forms that work.
+
 ## [0.5.0] - 2026-12-03
 
 Headline: `why ns` for namespaces stuck Terminating, Helm release status, and a fix for `sh` running failing commands twice. Includes everything from the unreleased 0.4.1 to 0.4.3.
