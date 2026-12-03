@@ -557,7 +557,7 @@ func (a *app) targetNames(cmd *cobra.Command, toComplete string, workloads, node
 	}
 	dir := cobra.ShellCompDirectiveNoFileComp
 	if workloads {
-		out = append(out, "pod/", "deploy/", "sts/", "ds/", "job/")
+		out = append(out, "pods", "pod/", "deploy/", "sts/", "ds/", "job/")
 		if nodes {
 			out = append(out, "node/", "nodes", "ns/", "ns")
 		}
