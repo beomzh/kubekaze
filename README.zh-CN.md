@@ -20,7 +20,7 @@
 
 | 命令 | 作用 | 状态 |
 |------|------|------|
-| `kubekaze status` | 只显示不健康的对象：节点（总是检查）、工作负载、Pod、Job、PVC。发现问题时退出码为 3 | 可用 |
+| `kubekaze status` | 只显示不健康的对象：节点（总是检查）、工作负载、Pod、Job、PVC、失败或卡住的 Helm 发布。发现问题时退出码为 3 | 可用 |
 | `kubekaze ls [kind [name]]` | 一屏概览命名空间（工作负载、Job、Service、Ingress/Route、PVC、ConfigMap 和 Secret 名称；从不显示 Secret 的值）；`ls deploy` 等只列出一种资源 | 可用 |
 | `kubekaze why <pod\|deploy/x\|node/x>` | 针对 Pod、工作负载或节点给出时间线、证据和按可能性排序的疑似原因 | 可用 |
 | `kubekaze events -A --type Warning` | 跨命名空间按时间排序的事件；`--summary` 按命名空间汇总 | 可用 |

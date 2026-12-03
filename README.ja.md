@@ -20,7 +20,7 @@
 
 | コマンド | 内容 | 状態 |
 |----------|------|------|
-| `kubekaze status` | 異常なものだけを表示：ノード（常に確認）、ワークロード、Pod、Job、PVC。問題があれば終了コード 3 | 利用可 |
+| `kubekaze status` | 異常なものだけを表示：ノード（常に確認）、ワークロード、Pod、Job、PVC、失敗または停止した Helm リリース。問題があれば終了コード 3 | 利用可 |
 | `kubekaze ls [kind [name]]` | namespace を一画面で概観（ワークロード、Job、Service、Ingress/Route、PVC、ConfigMap と Secret の名前。Secret の値は表示しない）。`ls deploy` などは一種類だけを一覧 | 利用可 |
 | `kubekaze why <pod\|deploy/x\|node/x>` | Pod、ワークロード、ノードについて、タイムライン、根拠、可能性順の推定原因を表示 | 利用可 |
 | `kubekaze events -A --type Warning` | namespace をまたいで時刻順に並べたイベント。`--summary` は namespace ごとの要約 | 利用可 |

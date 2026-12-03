@@ -17,7 +17,7 @@ import (
 
 func TestCollectAndAnalyzeWithFakeCluster(t *testing.T) {
 	cs := fake.NewSimpleClientset(crashPod("a", "bad"), healthyPod("a", "good"))
-	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, pal: term.Palette{}}
+	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}, pal: term.Palette{}, kc: cs}
 	in, skipped := a.collect(context.Background(), cs, "a", false)
 	if len(skipped) != 0 {
 		t.Errorf("skipped: %v", skipped)

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/kubernetes"
 
+	"github.com/beomzh/kubekaze/internal/helm"
 	"github.com/beomzh/kubekaze/internal/kube"
 	"github.com/beomzh/kubekaze/internal/term"
 	"github.com/beomzh/kubekaze/internal/ui"
@@ -36,6 +37,7 @@ type app struct {
 	kc     kubernetes.Interface // fake cluster for tests
 	exe    func() (string, error)
 	sanity func(path string, want update.Version) error
+	helmFn func(ctx context.Context, ns, selector string) ([]helm.Release, error)
 }
 
 // Execute runs the CLI and returns the process exit code.
