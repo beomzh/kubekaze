@@ -2,16 +2,32 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/util/httpstream"
+	utilexec "k8s.io/client-go/util/exec"
 )
 
 func run(args ...string) (code int, out, errs string) {
 	var o, e bytes.Buffer
 	code = Execute(args, strings.NewReader(""), &o, &e)
 	return code, o.String(), e.String()
+}
+
+func TestOnlyAFailedConnectionFallsBackToSPDY(t *testing.T) {
+	if fallBackToSPDY(utilexec.CodeExitError{Err: errors.New("exit status 4"), Code: 4}) {
+		t.Error("an exit status means the command ran: it must not run again")
+	}
+	if fallBackToSPDY(errors.New("boom")) || fallBackToSPDY(nil) {
+		t.Error("other errors and success must not retry")
+	}
+	if !fallBackToSPDY(&httpstream.UpgradeFailureError{Cause: errors.New("no websocket")}) {
+		t.Error("a failed upgrade should fall back")
+	}
 }
 
 func TestLevenshteinAndClosest(t *testing.T) {

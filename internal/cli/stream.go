@@ -12,6 +12,7 @@ import (
 	xterm "golang.org/x/term"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/httpstream"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
@@ -31,9 +32,15 @@ func newExecutor(cfg *rest.Config, method string, u *url.URL) (remotecommand.Exe
 	if err != nil {
 		return nil, err
 	}
-	return remotecommand.NewFallbackExecutor(ws, spdy, func(err error) bool {
-		return err != nil // fall back to SPDY if the WebSocket handshake fails
-	})
+	return remotecommand.NewFallbackExecutor(ws, spdy, fallBackToSPDY)
+}
+
+// fallBackToSPDY says whether a failed WebSocket attempt should be retried over
+// SPDY. Only when the connection could not be set up: any other error, above
+// all the exit status of the remote command, means the command already ran, and
+// running it again would repeat its effects.
+func fallBackToSPDY(err error) bool {
+	return httpstream.IsUpgradeFailure(err) || httpstream.IsHTTPSProxyError(err)
 }
 
 func subresourceURL(cs kubernetes.Interface, ns, pod, sub string, opts runtime.Object) (*url.URL, error) {

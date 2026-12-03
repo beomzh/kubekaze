@@ -73,6 +73,10 @@ func Diagnose(ev Evidence) []Cause {
 				add(*c)
 			}
 		}
+		// a program that ends by itself in a pod that should keep running
+		if t := cs.State.Terminated; t != nil && t.ExitCode == 0 && p.Status.Phase != corev1.PodSucceeded && p.Spec.RestartPolicy == corev1.RestartPolicyAlways {
+			add(endsByItself(ev, cs.Name, "exit code 0, the pod is waiting to be started again"))
+		}
 		if w := cs.State.Waiting; w != nil {
 			switch w.Reason {
 			case "ImagePullBackOff", "ErrImagePull", "InvalidImageName":
@@ -90,9 +94,7 @@ func Diagnose(ev Evidence) []Cause {
 				})
 			case "CrashLoopBackOff":
 				if t := cs.LastTerminationState.Terminated; t != nil && t.ExitCode == 0 {
-					add(Cause{Title: fmt.Sprintf("Container %q finishes successfully and is started again (exit code 0)", cs.Name), Score: 72,
-						Evidence: append([]string{"last termination: exit code 0, then CrashLoopBackOff"}, logsOf(ev, cs.Name)...),
-						Hint:     "The program ends on its own, so Kubernetes restarts it. A Deployment needs a process that keeps running: check the command and args, or use a Job for one-off work."})
+					add(endsByItself(ev, cs.Name, "last termination: exit code 0, then CrashLoopBackOff"))
 					break
 				}
 				if !has(causes, "exits with an error", "OOMKilled", "SIGKILL", "leader lease") {
@@ -306,6 +308,12 @@ func errorLines(lines []string, n int) []string {
 		out = append(out, Shorten(l, maxEvidence))
 	}
 	return out
+}
+
+func endsByItself(ev Evidence, container, what string) Cause {
+	return Cause{Title: fmt.Sprintf("Container %q finishes successfully and is started again (exit code 0)", container), Score: 72,
+		Evidence: append([]string{what}, logsOf(ev, container)...),
+		Hint:     "The program ends on its own, so Kubernetes restarts it. A Deployment needs a process that keeps running: check the command and args, or use a Job for one-off work."}
 }
 
 // terminations are the current and the previous end of a container.

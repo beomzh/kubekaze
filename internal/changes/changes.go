@@ -130,12 +130,14 @@ func creator(m *metav1.ObjectMeta) string {
 // object reports creation, or else a later edit of one of the fields.
 func (f *finder) object(kind string, m *metav1.ObjectMeta, detail string, fields ...string) {
 	c := Change{Namespace: m.Namespace, Kind: kind, Name: m.Name}
-	if f.recent(m.CreationTimestamp.Time) {
+	created := f.recent(m.CreationTimestamp.Time)
+	if created {
 		c.Time, c.Action, c.By = m.CreationTimestamp.Time, "created", creator(m)
 		f.add(c)
-		return
 	}
-	if at, by, _ := lastEdit(m, fields...); f.recent(at) {
+	// an edit right after creation is part of creating it; a later one is news
+	if at, by, _ := lastEdit(m, fields...); f.recent(at) && (!created || at.Sub(m.CreationTimestamp.Time) > near) {
+		c = Change{Namespace: m.Namespace, Kind: c.Kind, Name: c.Name}
 		c.Time, c.Action, c.Detail, c.By = at, "updated", detail, by
 		f.add(c)
 	}

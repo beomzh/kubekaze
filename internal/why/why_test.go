@@ -242,3 +242,18 @@ func TestEvidencePrefersErrorLinesOverTheLastLines(t *testing.T) {
 		t.Errorf("long line not cut: %d", len([]rune(got[0])))
 	}
 }
+
+func TestCompletedPodThatShouldKeepRunningIsExplained(t *testing.T) {
+	p := podWith(corev1.ContainerStatus{Name: "app", RestartCount: 4,
+		State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 0, Reason: "Completed"}}})
+	p.Spec.RestartPolicy = corev1.RestartPolicyAlways
+	p.Status.Phase = corev1.PodRunning
+	causes := Diagnose(Evidence{Pod: p, Now: now})
+	if len(causes) != 1 || !strings.Contains(causes[0].Title, "finishes successfully") {
+		t.Fatalf("got %+v", causes)
+	}
+	p.Spec.RestartPolicy = corev1.RestartPolicyOnFailure
+	if c := Diagnose(Evidence{Pod: p, Now: now}); len(c) != 0 {
+		t.Errorf("a Job pod is fine: %+v", c)
+	}
+}

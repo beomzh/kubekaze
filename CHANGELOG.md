@@ -6,6 +6,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.5.0)
+
+### Fixed
+- A pod whose program ends with exit code 0 and is started again (a Deployment pod with a command that returns) showed `Completed` between two starts, was left out of `status`, and `why` found "no problem". It is now reported as a pod that finishes by itself and is restarted. Pods of Jobs are not affected.
+- `sh <pod> -- <command>`: a command that ended with a non-zero exit code was run a second time (the WebSocket attempt's failure status was taken for a failed connection and retried over SPDY), so its output and side effects happened twice. It now runs once; only a failed connection falls back. This also applied to the shell probe and `logs`/attach streams that use the same executor.
+
 ## [0.4.1] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.5.0)
 
 ### Added
