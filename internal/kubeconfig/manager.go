@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/clientcmd/api"
@@ -188,6 +189,7 @@ type ContextInfo struct {
 	Cluster   string
 	User      string
 	Namespace string
+	Server    string // API server address of the cluster, without credentials
 }
 
 // ContextInfos returns all contexts sorted by name, and the current one.
@@ -198,7 +200,11 @@ func (m *Manager) ContextInfos() ([]ContextInfo, string, error) {
 	}
 	out := make([]ContextInfo, 0, len(cfg.Contexts))
 	for name, c := range cfg.Contexts {
-		out = append(out, ContextInfo{Name: name, Cluster: c.Cluster, User: c.AuthInfo, Namespace: c.Namespace})
+		info := ContextInfo{Name: name, Cluster: c.Cluster, User: c.AuthInfo, Namespace: c.Namespace}
+		if cl := cfg.Clusters[c.Cluster]; cl != nil {
+			info.Server = cl.Server
+		}
+		out = append(out, info)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, cfg.CurrentContext, nil
@@ -244,3 +250,20 @@ func GroupContexts(infos []ContextInfo, current string) []Group {
 }
 
 func isDefaultNS(ns string) bool { return ns == "" || ns == "default" }
+
+// ShortServer is a server URL as shown in a list: no scheme and no path, e.g.
+// "api.ocp.beom.zh:6443". Anything after an "@" (credentials in the URL) is
+// all that is kept of a user-info part.
+func ShortServer(server string) string {
+	s := server
+	if i := strings.Index(s, "://"); i >= 0 {
+		s = s[i+3:]
+	}
+	if i := strings.Index(s, "/"); i >= 0 {
+		s = s[:i]
+	}
+	if i := strings.LastIndex(s, "@"); i >= 0 {
+		s = s[i+1:]
+	}
+	return s
+}
