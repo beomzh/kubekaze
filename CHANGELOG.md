@@ -6,6 +6,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-11 (not released, no tag; ships with the next minor release, 0.7.0)
+
+### Changed
+- `ctx`: the picker shows the API server address next to each context (`api.ocp.beom.zh:6443`), so contexts named only `default` or `admin` can be told apart. The scheme, path and any credentials in the URL are left out; typing part of the address filters the list too.
+
 ## [0.6.1] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.7.0)
 
 ### Fixed
