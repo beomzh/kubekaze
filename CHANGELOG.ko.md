@@ -6,15 +6,9 @@
 
 ## [Unreleased]
 
-## [0.6.3] - 2026-12-14 (미배포, 태그 없음, 다음 마이너 릴리즈인 0.7.0에 포함 예정)
+## [0.7.0] - 2026-12-14
 
-### 수정
-- 파드가 아예 만들어지지 않았을 때 `why deploy/x`(`sts`, `ds`, `rs`, `job`도)가 "All 0 pod(s) look healthy"라며 종료 코드 0으로 끝났습니다. 이제 `FailedCreate` 이벤트와 `ReplicaFailure` 상태를 읽어 원인(ResourceQuota, 없는 ServiceAccount, admission webhook, 보안 정책, LimitRange)을 알려 주고 종료 코드 3을 냅니다. replicas가 0인 워크로드는 0으로 줄어 있다고 말합니다. `-o json`에서 이런 항목은 `pod` 대신 `workload`를 가집니다.
-- 상태가 `ContainerStatusUnknown`이나 `Error`로 보이는 축출(Evicted) 파드: `rm pods --status Evicted`가 이제 선택하고, `why`는 이벤트가 만료된 뒤에도 축출 사유를 말합니다. 종료 시각이 기록되지 않은 컨테이너가 `106751d ago`에 끝난 것처럼 나오지 않습니다.
-- 문구: `No node has enough cpu.`의 불필요한 마침표를 없앴고, exit 137 안내가 가리키는 이벤트 위치를 "아래"에서 "위"로 고쳤습니다.
-- 문서: README의 깨진 `why` / `logs` 설명 문장을 고쳤고, SECURITY에서 "릴리즈 전"이라는 말과 아직 없는 명령별 RBAC 목록이 있다는 설명을 바로잡았습니다.
-
-## [0.6.2] - 2026-12-11 (미배포, 태그 없음, 다음 마이너 릴리즈인 0.7.0에 포함 예정)
+핵심: `why`가 워크로드의 파드가 만들어지지 않는 이유를 알려 주고, 컨텍스트 선택 화면에 서버 주소가 보이며, 값은 대소문자를 가리지 않고 입력할 수 있습니다. 미배포였던 0.6.1~0.6.3의 내용을 모두 포함합니다.
 
 ### 보안
 - `golang.org/x/net`을 v0.64.0으로 올려 GO-2026-7051을 해결했습니다(`kubekaze update`의 HTTP 클라이언트에서 도달 가능했습니다).
@@ -22,9 +16,11 @@
 ### 변경
 - `ctx`: 선택 화면이 컨텍스트 이름 옆에 API 서버 주소(`api.ocp.beom.zh:6443`)를 보여 줍니다. 이름이 `default`나 `admin`뿐인 컨텍스트도 구분할 수 있습니다. 스킴, 경로, URL에 든 인증 정보는 보여 주지 않으며, 주소 일부를 입력해도 목록이 걸러집니다.
 
-## [0.6.1] - 2026-12-03 (미배포, 태그 없음, 다음 마이너 릴리즈인 0.7.0에 포함 예정)
-
 ### 수정
+- 파드가 아예 만들어지지 않았을 때 `why deploy/x`(`sts`, `ds`, `rs`, `job`도)가 "All 0 pod(s) look healthy"라며 종료 코드 0으로 끝났습니다. 이제 `FailedCreate` 이벤트와 `ReplicaFailure` 상태를 읽어 원인(ResourceQuota, 없는 ServiceAccount, admission webhook, 보안 정책, LimitRange)을 알려 주고 종료 코드 3을 냅니다. replicas가 0인 워크로드는 0으로 줄어 있다고 말합니다. `-o json`에서 이런 항목은 `pod` 대신 `workload`를 가집니다.
+- 상태가 `ContainerStatusUnknown`이나 `Error`로 보이는 축출(Evicted) 파드: `rm pods --status Evicted`가 이제 선택하고, `why`는 이벤트가 만료된 뒤에도 축출 사유를 말합니다. 종료 시각이 기록되지 않은 컨테이너가 `106751d ago`에 끝난 것처럼 나오지 않습니다.
+- 문구: `No node has enough cpu.`의 불필요한 마침표를 없앴고, exit 137 안내가 가리키는 이벤트 위치를 "아래"에서 "위"로 고쳤습니다.
+- 문서: README의 깨진 `why` / `logs` 설명 문장을 고쳤고, SECURITY에서 "릴리즈 전"이라는 말과 아직 없는 명령별 RBAC 목록이 있다는 설명을 바로잡았습니다.
 - 값을 입력할 때 대소문자를 구분하지 않습니다. `--type warn`, `--status crash`, `--reason back`에서 탭 완성이 아무것도 보여 주지 않던 문제(셸이 대소문자를 구분)를 고쳤고, 쉼표 뒤(`--reason BackOff,fail`)도 완성합니다. `--reason`에는 자주 쓰는 사유의 완성이 생겼습니다. `--sort`, `-o`, `pods` / `rm PODS` 단어도 대소문자를 가리지 않습니다. `--type`, `--reason`, `--status`로 거르는 동작은 이전부터 대소문자를 구분하지 않았습니다.
 
 ## [0.6.0] - 2026-12-03
