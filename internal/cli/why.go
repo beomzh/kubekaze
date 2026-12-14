@@ -46,7 +46,10 @@ Log lines have common secrets masked unless --no-redact is given.
   kubekaze why pod/api-7d9f -o json
   kubekaze why pod api-7d9f           same as pod/api-7d9f
   kubekaze why ns/payments            why a namespace stays Terminating
-  kubekaze why pods                   mark the pods to explain in a list (unhealthy first)`,
+  kubekaze why pods                   mark the pods to explain in a list (unhealthy first)
+
+For a workload that has fewer pods than it wants, kubekaze also says why they
+are not created (quota, missing ServiceAccount, admission or security policy).`,
 		Args: cobra.RangeArgs(0, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			args, err := joinKindArgs(args)
@@ -84,7 +87,8 @@ type helmView struct {
 
 type whyReport struct {
 	Namespace  string          `json:"namespace"`
-	Pod        string          `json:"pod"`
+	Pod        string          `json:"pod,omitempty"`
+	Workload   string          `json:"workload,omitempty"` // set instead of Pod
 	Status     string          `json:"status"`
 	Age        string          `json:"age"`
 	Owners     []string        `json:"owners,omitempty"`
@@ -113,6 +117,7 @@ func (a *app) runWhy(ctx context.Context, ref string, f whyFlags) error {
 		return a.whyNamespaces(ctx, cs, name, all)
 	}
 	var pods []corev1.Pod
+	var reports []*whyReport // starts with the workload's own problem, if any
 	if podsWord(ref) || ref == "" {
 		// no target, or "pods": mark the pods to explain in a list, problems first
 		picked, err := a.choosePods(ctx, cs, ns, true)
@@ -148,9 +153,20 @@ func (a *app) runWhy(ctx context.Context, ref string, f whyFlags) error {
 					pods = append(pods, p)
 				}
 			}
-			if len(pods) == 0 {
+			missing, scaledToZero, err := a.workloadProblem(ctx, cs, ns, kind, name, list.Items, len(pods))
+			if err != nil {
+				return err
+			}
+			if missing != nil {
+				reports = append(reports, missing)
+			}
+			if len(pods) == 0 && missing == nil {
 				if a.output == "json" {
 					fmt.Fprintln(a.out, "[]")
+					return nil
+				}
+				if scaledToZero && len(list.Items) == 0 {
+					fmt.Fprintf(a.out, "%s %s/%s is scaled to 0: no pods are meant to run.\n", a.pal.Green("OK"), kind, name)
 					return nil
 				}
 				fmt.Fprintf(a.out, "%s All %d pod(s) of %s/%s look healthy.\n", a.pal.Green("OK"), len(list.Items), kind, name)
@@ -171,7 +187,6 @@ func (a *app) runWhy(ctx context.Context, ref string, f whyFlags) error {
 
 	}
 
-	var reports []*whyReport
 	for i := range pods {
 		r, err := a.buildWhy(ctx, cs, &pods[i], f)
 		if err != nil {
@@ -211,7 +226,10 @@ func (a *app) buildWhy(ctx context.Context, cs kubernetes.Interface, pod *corev1
 	for _, c := range pod.Status.ContainerStatuses {
 		v := containerView{Name: c.Name, Restarts: c.RestartCount, State: describeState(c.State)}
 		if t := c.LastTerminationState.Terminated; t != nil {
-			v.Last = fmt.Sprintf("%s (exit %d) %s ago", orDash(t.Reason), t.ExitCode, events.Age(now.Sub(t.FinishedAt.Time)))
+			v.Last = fmt.Sprintf("%s (exit %d)", orDash(t.Reason), t.ExitCode)
+			if !t.FinishedAt.IsZero() {
+				v.Last += " " + events.Age(now.Sub(t.FinishedAt.Time)) + " ago"
+			}
 		}
 		r.Containers = append(r.Containers, v)
 	}
@@ -472,21 +490,28 @@ func (a *app) printWhy(r *whyReport) {
 	} else {
 		st = a.pal.Red(st)
 	}
-	fmt.Fprintf(a.out, "%s %s/%s   %s   age %s\n", a.pal.Bold("Pod"), term.SafeText(r.Namespace), term.SafeText(r.Pod), st, r.Age)
+	subject, name := "Pod", r.Pod
+	if r.Workload != "" {
+		kind, n, _ := strings.Cut(r.Workload, "/")
+		subject, name = kindTitle[kind], n
+	}
+	fmt.Fprintf(a.out, "%s %s/%s   %s   age %s\n", a.pal.Bold(subject), term.SafeText(r.Namespace), term.SafeText(name), st, r.Age)
 	if len(r.Owners) > 0 {
 		fmt.Fprintf(a.out, "Owner: %s\n", term.SafeText(strings.Join(r.Owners, " -> ")))
 	}
 	if h := r.Helm; h != nil {
 		fmt.Fprintf(a.out, "Helm release: %s (revision %d, %s, %s ago)\n", term.SafeText(h.Release), h.Revision, term.SafeText(h.Status), h.Updated)
 	}
-	fmt.Fprintln(a.out)
 
-	fmt.Fprintln(a.out, a.pal.Bold("Containers"))
-	rows := make([][]cell, 0, len(r.Containers))
-	for _, c := range r.Containers {
-		rows = append(rows, []cell{plain(c.Name), plain(c.State), plain(fmt.Sprint(c.Restarts)), plain(c.Last)})
+	if r.Workload == "" {
+		fmt.Fprintln(a.out)
+		fmt.Fprintln(a.out, a.pal.Bold("Containers"))
+		rows := make([][]cell, 0, len(r.Containers))
+		for _, c := range r.Containers {
+			rows = append(rows, []cell{plain(c.Name), plain(c.State), plain(fmt.Sprint(c.Restarts)), plain(c.Last)})
+		}
+		table(a.out, []string{"NAME", "STATE", "RESTARTS", "LAST TERMINATION"}, rows)
 	}
-	table(a.out, []string{"NAME", "STATE", "RESTARTS", "LAST TERMINATION"}, rows)
 
 	if len(r.Events) > 0 {
 		fmt.Fprintln(a.out)

@@ -6,6 +6,14 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-14 (not released, no tag; ships with the next minor release, 0.7.0)
+
+### Fixed
+- `why deploy/x` (also `sts`, `ds`, `rs`, `job`) answered "All 0 pod(s) look healthy" with exit 0 when the pods were never created. It now says why: ResourceQuota, missing ServiceAccount, admission webhook, security policy or LimitRange, from the `FailedCreate` events and the `ReplicaFailure` condition, and exits 3. A workload scaled to 0 is said to be so. In `-o json` such an entry has `workload` instead of `pod`.
+- Evicted pods whose status column reads `ContainerStatusUnknown` or `Error`: `rm pods --status Evicted` now selects them, `why` still names the eviction after the event has expired, and a container without a recorded end time no longer shows as ended `106751d ago`.
+- Wording: `No node has enough cpu.` lost the stray period; the exit 137 hint points to the events above, not below.
+- Documentation: repaired the broken `why` / `logs` sentences in the README, and SECURITY no longer says "pre-release" or claims a per-command RBAC list that does not exist yet.
+
 ## [0.6.2] - 2026-12-11 (not released, no tag; ships with the next minor release, 0.7.0)
 
 ### Security

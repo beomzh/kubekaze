@@ -65,7 +65,8 @@ func matches(p *corev1.Pod, c Criteria) bool {
 		st := podstatus.Of(p)
 		ok := false
 		for _, s := range c.Statuses {
-			if strings.EqualFold(s, st) {
+			// an evicted pod can read ContainerStatusUnknown; its reason still says Evicted
+			if strings.EqualFold(s, st) || p.Status.Reason != "" && strings.EqualFold(s, p.Status.Reason) {
 				ok = true
 				break
 			}

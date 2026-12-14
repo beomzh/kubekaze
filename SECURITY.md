@@ -2,7 +2,7 @@
 
 English | [한국어](SECURITY.ko.md) | [简体中文](SECURITY.zh-CN.md) | [日本語](SECURITY.ja.md)
 
-> Status: pre-release. The model below is what the first release commits to. Items marked *(planned)* are not implemented yet.
+> The model below is what kubekaze releases commit to. Items marked *(planned)* are not implemented yet.
 
 ## Reporting a vulnerability
 
@@ -29,7 +29,7 @@ Only the latest minor release receives security fixes until 1.0; after 1.0, the 
 | Telemetry | None. No network calls except to the Kubernetes API servers you target (and to an LLM endpoint only if you enable the optional AI feature). |
 | AI feature *(planned)* | Off by default. Sends only redacted, user-previewable (`--dry-run`) data to an endpoint you configure; supports local models. |
 | Debug image | The ephemeral debug container is unprivileged (no privilege escalation, all capabilities dropped, default seccomp). Its image is configurable and pinned by digest by default; `latest` and untagged images are refused. |
-| Least privilege | Required RBAC per command is documented; missing permissions are reported, not worked around. |
+| Least privilege | Missing permissions are reported, not worked around. A list of the RBAC each command needs is *(planned)*. |
 | Terminal safety | Control characters in cluster-provided strings (events, logs, names) are escaped to prevent terminal escape-sequence injection. |
 | Multi-cluster *(planned)* | Fan-out runs per context with that context's own credentials; results are never mixed across credentials. |
 

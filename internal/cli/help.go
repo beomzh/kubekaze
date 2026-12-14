@@ -470,7 +470,7 @@ Works with any Kubernetes: kubeadm/VM, EKS, AKS, GKE, OpenShift, Rancher.
 
 Where to start:
   1. kubekaze status -A       what is unhealthy?
-  2. kubekaze why <name>      why? (a pod, deploy/x, node/x, or just: node)
+  2. kubekaze why <name>      why? (a pod, deploy/x, node/x, ns/x, or just: node)
   3. kubekaze logs / sh       look inside, fix, then
   4. kubekaze rm pods ...     clean up
 
