@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-14 (미배포, 태그 없음, 다음 마이너 릴리즈인 0.7.0에 포함 예정)
+
+### 수정
+- 파드가 아예 만들어지지 않았을 때 `why deploy/x`(`sts`, `ds`, `rs`, `job`도)가 "All 0 pod(s) look healthy"라며 종료 코드 0으로 끝났습니다. 이제 `FailedCreate` 이벤트와 `ReplicaFailure` 상태를 읽어 원인(ResourceQuota, 없는 ServiceAccount, admission webhook, 보안 정책, LimitRange)을 알려 주고 종료 코드 3을 냅니다. replicas가 0인 워크로드는 0으로 줄어 있다고 말합니다. `-o json`에서 이런 항목은 `pod` 대신 `workload`를 가집니다.
+- 상태가 `ContainerStatusUnknown`이나 `Error`로 보이는 축출(Evicted) 파드: `rm pods --status Evicted`가 이제 선택하고, `why`는 이벤트가 만료된 뒤에도 축출 사유를 말합니다. 종료 시각이 기록되지 않은 컨테이너가 `106751d ago`에 끝난 것처럼 나오지 않습니다.
+- 문구: `No node has enough cpu.`의 불필요한 마침표를 없앴고, exit 137 안내가 가리키는 이벤트 위치를 "아래"에서 "위"로 고쳤습니다.
+- 문서: README의 깨진 `why` / `logs` 설명 문장을 고쳤고, SECURITY에서 "릴리즈 전"이라는 말과 아직 없는 명령별 RBAC 목록이 있다는 설명을 바로잡았습니다.
+
 ## [0.6.2] - 2026-12-11 (미배포, 태그 없음, 다음 마이너 릴리즈인 0.7.0에 포함 예정)
 
 ### 보안

@@ -50,7 +50,6 @@ func Diagnose(ev Evidence) []Cause {
 	}
 	var causes []Cause
 	add := func(c Cause) { causes = append(causes, c) }
-	st := podstatus.Of(p)
 
 	// A lost leader lease explains the exit better than the exit code does.
 	if c := leaderLost(ev); c != nil {
@@ -146,12 +145,17 @@ func Diagnose(ev Evidence) []Cause {
 				add(storageCause(r.Reason, r.Message))
 			}
 		case "Evicted", "Preempting":
+			if p.Status.Reason == "Evicted" {
+				continue // said once below, from the pod itself
+			}
 			add(Cause{Title: "The pod was evicted or preempted", Score: 80, Evidence: []string{evLine(r)}, Hint: "Look at node pressure (kubectl describe node) and pod priorities."})
 		case "FailedCreate", "FailedCreatePodSandBox":
 			add(Cause{Title: "The pod sandbox/network could not be created", Score: 80, Evidence: []string{evLine(r)}, Hint: "Often a CNI or runtime problem on the node."})
 		}
 	}
-	if st == "Evicted" {
+	// The status column can read ContainerStatusUnknown for an evicted pod, and
+	// the event expires, so go by the pod's own reason.
+	if p.Status.Reason == "Evicted" {
 		add(Cause{Title: "The pod was evicted", Score: 90, Evidence: []string{"pod reason: " + p.Status.Reason + ": " + p.Status.Message},
 			Hint: "Evicted pods are not restarted. Fix node pressure; delete leftovers with: kubekaze rm pods --status Evicted"})
 	}
@@ -225,7 +229,7 @@ func scheduling(c corev1.PodCondition) Cause {
 	cause := Cause{Title: "The pod cannot be scheduled onto any node", Score: 90, Evidence: []string{c.Reason + ": " + oneLine(msg)}}
 	switch {
 	case insufficient.MatchString(msg):
-		res := insufficient.FindStringSubmatch(msg)[1]
+		res := strings.TrimRight(insufficient.FindStringSubmatch(msg)[1], ".")
 		cause.Title = "No node has enough " + res + " for this pod"
 		cause.Hint = "Lower the pod's " + res + " request, add nodes, or free capacity."
 	case strings.Contains(msg, "untolerated taint"):
@@ -332,11 +336,14 @@ func terminations(cs corev1.ContainerStatus) []*corev1.ContainerStateTerminated 
 func terminationCause(ev Evidence, found []Cause, kind, name string, t *corev1.ContainerStateTerminated) *Cause {
 	label := fmt.Sprintf("%s %q", kind, name)
 	switch {
+	case ev.Pod.Status.Reason == "Evicted" && t.Reason != "OOMKilled" && (t.ExitCode == 137 || t.Reason == "ContainerStatusUnknown"):
+		// the kubelet removed the container while evicting: the eviction is the cause
+		return nil
 	case t.Reason == "OOMKilled":
 		return &Cause{
 			Title:    label + " was killed for exceeding its memory limit",
 			Score:    95,
-			Evidence: []string{fmt.Sprintf("last termination: OOMKilled (exit code %d) at %s", t.ExitCode, t.FinishedAt.Format(time.RFC3339)), "memory limit: " + memoryLimit(ev.Pod, name)},
+			Evidence: []string{fmt.Sprintf("last termination: OOMKilled (exit code %d)%s", t.ExitCode, endedAt(t)), "memory limit: " + memoryLimit(ev.Pod, name)},
 			Hint:     "Raise the memory limit, or look for a memory leak. Compare with real usage: kubectl top pod.",
 		}
 	case t.ExitCode == 137:
@@ -344,7 +351,7 @@ func terminationCause(ev Evidence, found []Cause, kind, name string, t *corev1.C
 			Title:    label + " was killed with SIGKILL (exit 137)",
 			Score:    60,
 			Evidence: []string{"exit code 137 without an OOMKilled reason"},
-			Hint:     "Often a failing liveness probe, node memory pressure, or a manual kill. Check the probe events below.",
+			Hint:     "Often a failing liveness probe, node memory pressure, or a manual kill. Check the probe events above.",
 		}
 	case t.ExitCode != 0 && t.Reason != "Completed" && !(name == ev.LogContainer && has(found, "leader lease")):
 		meaning, hint := exitMeaning(t.ExitCode, t.Reason)
@@ -441,6 +448,14 @@ func storageCause(reason, msg string) Cause {
 		Evidence: []string{reason + ": " + oneLine(msg)},
 		Hint:     "The runtime could not mount the container's filesystem on this node. Check the node disk and filesystem (dmesg, journalctl -u crio, df -h /var/lib/containers); other pods on the node may fail the same way. A restart of CRI-O or a drain and reboot of the node usually clears it once the disk is healthy.",
 	}
+}
+
+// endedAt is " at <time>", or nothing when the kubelet did not record one.
+func endedAt(t *corev1.ContainerStateTerminated) string {
+	if t.FinishedAt.IsZero() {
+		return ""
+	}
+	return " at " + t.FinishedAt.Format(time.RFC3339)
 }
 
 func orDash(s string) string {

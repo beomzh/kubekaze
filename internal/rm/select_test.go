@@ -74,3 +74,11 @@ func TestValidateAndEmpty(t *testing.T) {
 		t.Error("IsEmpty wrong")
 	}
 }
+
+func TestSelectFindsEvictedPodByItsReason(t *testing.T) {
+	p := corev1.Pod{Status: corev1.PodStatus{Phase: corev1.PodFailed, Reason: "Evicted",
+		ContainerStatuses: []corev1.ContainerStatus{{State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Reason: "ContainerStatusUnknown", ExitCode: 137}}}}}}
+	if got := Select([]corev1.Pod{p}, Criteria{Statuses: []string{"evicted"}}); len(got) != 1 {
+		t.Fatalf("got %d pods", len(got))
+	}
+}
