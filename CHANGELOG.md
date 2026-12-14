@@ -6,15 +6,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
-## [0.6.3] - 2026-12-14 (not released, no tag; ships with the next minor release, 0.7.0)
+## [0.7.0] - 2026-12-14
 
-### Fixed
-- `why deploy/x` (also `sts`, `ds`, `rs`, `job`) answered "All 0 pod(s) look healthy" with exit 0 when the pods were never created. It now says why: ResourceQuota, missing ServiceAccount, admission webhook, security policy or LimitRange, from the `FailedCreate` events and the `ReplicaFailure` condition, and exits 3. A workload scaled to 0 is said to be so. In `-o json` such an entry has `workload` instead of `pod`.
-- Evicted pods whose status column reads `ContainerStatusUnknown` or `Error`: `rm pods --status Evicted` now selects them, `why` still names the eviction after the event has expired, and a container without a recorded end time no longer shows as ended `106751d ago`.
-- Wording: `No node has enough cpu.` lost the stray period; the exit 137 hint points to the events above, not below.
-- Documentation: repaired the broken `why` / `logs` sentences in the README, and SECURITY no longer says "pre-release" or claims a per-command RBAC list that does not exist yet.
-
-## [0.6.2] - 2026-12-11 (not released, no tag; ships with the next minor release, 0.7.0)
+Headline: `why` now says why a workload's pods are never created, the context picker shows server addresses, and values are accepted in any letter case. Includes everything from the unreleased 0.6.1 to 0.6.3.
 
 ### Security
 - Updated `golang.org/x/net` to v0.64.0, which fixes GO-2026-7051 (reachable through the HTTP client of `kubekaze update`).
@@ -22,9 +16,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ### Changed
 - `ctx`: the picker shows the API server address next to each context (`api.ocp.beom.zh:6443`), so contexts named only `default` or `admin` can be told apart. The scheme, path and any credentials in the URL are left out; typing part of the address filters the list too.
 
-## [0.6.1] - 2026-12-03 (not released, no tag; ships with the next minor release, 0.7.0)
-
 ### Fixed
+- `why deploy/x` (also `sts`, `ds`, `rs`, `job`) answered "All 0 pod(s) look healthy" with exit 0 when the pods were never created. It now says why: ResourceQuota, missing ServiceAccount, admission webhook, security policy or LimitRange, from the `FailedCreate` events and the `ReplicaFailure` condition, and exits 3. A workload scaled to 0 is said to be so. In `-o json` such an entry has `workload` instead of `pod`.
+- Evicted pods whose status column reads `ContainerStatusUnknown` or `Error`: `rm pods --status Evicted` now selects them, `why` still names the eviction after the event has expired, and a container without a recorded end time no longer shows as ended `106751d ago`.
+- Wording: `No node has enough cpu.` lost the stray period; the exit 137 hint points to the events above, not below.
+- Documentation: repaired the broken `why` / `logs` sentences in the README, and SECURITY no longer says "pre-release" or claims a per-command RBAC list that does not exist yet.
 - Letter case no longer matters when typing values. Tab completion offered nothing for `--type warn`, `--status crash` or `--reason back` (the shell compares case-sensitively); it now completes them, also after a comma (`--reason BackOff,fail`). `--reason` gained completion for common reasons. `--sort`, `-o`, and the words `pods` / `rm PODS` accept any case. Filtering by `--type`, `--reason` and `--status` already ignored case.
 
 ## [0.6.0] - 2026-12-03
