@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -100,8 +101,17 @@ func (a *app) pickContext(m *kubeconfig.Manager, names []string, cur string, all
 	if all || len(groups) == len(infos) {
 		labels := make([]string, len(names))
 		byLabel := map[string]string{}
+		server := map[string]string{}
+		width := 0
+		for _, in := range infos {
+			server[in.Name] = kubeconfig.ShortServer(in.Server)
+			width = max(width, len([]rune(term.SafeText(in.Name))))
+		}
 		for i, n := range names {
 			labels[i] = term.SafeText(n)
+			if s := server[n]; s != "" {
+				labels[i] += strings.Repeat(" ", width-len([]rune(labels[i]))) + "  " + term.SafeText(s)
+			}
 			if n == cur {
 				labels[i] += "  (current)"
 			}
@@ -124,6 +134,9 @@ func (a *app) pickContext(m *kubeconfig.Manager, names []string, cur string, all
 	byLabel := map[string]string{}
 	for i, g := range groups {
 		l := fmt.Sprintf("%-*s  %-*s", uw, term.SafeText(g.User), cw, term.SafeText(g.Cluster))
+		if s := kubeconfig.ShortServer(g.Rep.Server); s != "" {
+			l += "  " + term.SafeText(s)
+		}
 		if g.Count > 1 {
 			l += fmt.Sprintf("  (%d namespaces)", g.Count)
 		} else if g.Rep.Namespace != "" {

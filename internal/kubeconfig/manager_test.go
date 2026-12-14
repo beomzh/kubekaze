@@ -100,3 +100,22 @@ func TestGroupContexts(t *testing.T) {
 		t.Errorf("the current context must represent its group: %+v", cur[0])
 	}
 }
+
+func TestContextInfosCarryTheServerAndShortServerHidesTheRest(t *testing.T) {
+	m, _ := newManager(t)
+	infos, _, err := m.ContextInfos()
+	if err != nil || len(infos) != 2 || infos[0].Server != "https://127.0.0.1:1" {
+		t.Fatalf("infos = %+v, %v", infos, err)
+	}
+	for in, want := range map[string]string{
+		"https://api.ocp.beom.zh:6443":           "api.ocp.beom.zh:6443",
+		"https://10.0.0.1:6443/k8s/clusters/c-1": "10.0.0.1:6443",
+		"https://user:secret@host:6443/x":        "host:6443",
+		"host:6443":                              "host:6443",
+		"":                                       "",
+	} {
+		if got := ShortServer(in); got != want {
+			t.Errorf("ShortServer(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
