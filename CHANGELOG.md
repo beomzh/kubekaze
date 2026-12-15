@@ -6,6 +6,15 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-15 (not released, no tag; ships with the next minor release, 0.8.0)
+
+Impact: required. A cluster that could not be read is no longer reported as healthy.
+
+### Fixed
+- `status` printed "Everything looks healthy" and exited 0 when nothing could be read, for example with an expired login. It now exits 1 and says to log in again. `why ns/x` did the same, and `changes` said "No changes found"; both now fail too. A script that treated exit 0 as healthy will now see exit 1 in these cases.
+- When only some kinds are forbidden and nothing is wrong in the rest, `status` and `why ns` say "No problems found in what could be read" instead of claiming everything is healthy (exit code still 0). `why ns -o json` lists them under `skipped`.
+- `why`: every `CreateContainerConfigError` was blamed on a missing ConfigMap/Secret. A refused `runAsNonRoot` setting (image runs as root, or its user is a name) is now named with its fix, and other messages are no longer attributed to ConfigMaps.
+
 ## [0.7.0] - 2026-12-14
 
 Headline: `why` now says why a workload's pods are never created, the context picker shows server addresses, and values are accepted in any letter case. Includes everything from the unreleased 0.6.1 to 0.6.3.

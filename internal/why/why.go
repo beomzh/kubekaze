@@ -85,12 +85,7 @@ func Diagnose(ev Evidence) []Cause {
 					add(storageCause(w.Reason, w.Message))
 					break
 				}
-				add(Cause{
-					Title:    "The container could not be created, usually a missing ConfigMap/Secret or key",
-					Score:    90,
-					Evidence: []string{w.Reason + ": " + oneLine(w.Message)},
-					Hint:     "Check that every referenced ConfigMap/Secret and key exists in this namespace.",
-				})
+				add(createContainer(w.Reason, w.Message))
 			case "CrashLoopBackOff":
 				if t := cs.LastTerminationState.Terminated; t != nil && t.ExitCode == 0 {
 					add(endsByItself(ev, cs.Name, "last termination: exit code 0, then CrashLoopBackOff"))
@@ -448,6 +443,28 @@ func storageCause(reason, msg string) Cause {
 		Evidence: []string{reason + ": " + oneLine(msg)},
 		Hint:     "The runtime could not mount the container's filesystem on this node. Check the node disk and filesystem (dmesg, journalctl -u crio, df -h /var/lib/containers); other pods on the node may fail the same way. A restart of CRI-O or a drain and reboot of the node usually clears it once the disk is healthy.",
 	}
+}
+
+// createContainer reads the kubelet's message: a refused security setting, a
+// missing ConfigMap or Secret, or something else that the message itself names.
+func createContainer(reason, msg string) Cause {
+	c := Cause{Score: 90, Evidence: []string{reason + ": " + oneLine(msg)}}
+	m := strings.ToLower(msg)
+	switch {
+	case strings.Contains(m, "non-numeric user"):
+		c.Title = "runAsNonRoot is set, but the image's user is a name, so it cannot be verified as non-root"
+		c.Hint = "Set securityContext.runAsUser to that user's numeric UID (not 0), or use an image whose USER is numeric."
+	case strings.Contains(m, "will run as root"), strings.Contains(m, "non-root policy"):
+		c.Title = "runAsNonRoot is set, but the container would run as root"
+		c.Hint = "Set securityContext.runAsUser to a non-zero UID, or use an image that does not run as root."
+	case strings.Contains(m, "secret"), strings.Contains(m, "configmap"):
+		c.Title = "The container could not be created: a ConfigMap/Secret or key it needs is not available"
+		c.Hint = "Check that every referenced ConfigMap/Secret and key exists in this namespace."
+	default:
+		c.Title = "The container could not be created"
+		c.Hint = "The message above says what the kubelet or the container runtime refused."
+	}
+	return c
 }
 
 // endedAt is " at <time>", or nothing when the kubelet did not record one.

@@ -30,10 +30,12 @@ func (a *app) newChangesCmd() *cobra.Command {
 }
 
 // loadChanges lists what changes.Find needs. Kinds that cannot be listed are
-// returned in skipped.
-func loadChanges(ctx context.Context, cs kubernetes.Interface, ns string) (changes.Input, []string) {
+// returned in skipped. The error is set when a list failed for another reason
+// than permissions, so "no changes" would not be trustworthy.
+func loadChanges(ctx context.Context, cs kubernetes.Interface, ns string) (changes.Input, []string, error) {
 	var in changes.Input
 	var skipped []string
+	var failed error
 	// The lists run in parallel: each fills its own field of in.
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -52,6 +54,10 @@ func loadChanges(ctx context.Context, cs kubernetes.Interface, ns string) (chang
 				return
 			}
 			skipped = append(skipped, fmt.Sprintf("%s (%v)", what, err))
+			// Expired or missing credentials explain every other failure.
+			if failed == nil || apierrors.IsUnauthorized(err) {
+				failed = err
+			}
 		}()
 	}
 	lo := metav1.ListOptions{}
@@ -141,7 +147,7 @@ func loadChanges(ctx context.Context, cs kubernetes.Interface, ns string) (chang
 	}()
 	wg.Wait()
 	sort.Strings(skipped)
-	return in, skipped
+	return in, skipped, failed
 }
 
 func (a *app) runChanges(ctx context.Context, since string) error {
@@ -162,9 +168,18 @@ func (a *app) runChanges(ctx context.Context, since string) error {
 		scope = "all namespaces"
 	}
 	now := time.Now()
-	in, skipped := loadChanges(ctx, cs, ns)
+	in, skipped, failed := loadChanges(ctx, cs, ns)
 	in.Since = now.Add(-d)
 	found := changes.Find(in)
+	if apierrors.IsUnauthorized(failed) {
+		return notLoggedIn(failed)
+	}
+	if len(found) == 0 && failed != nil {
+		for _, s := range skipped {
+			fmt.Fprintln(a.err, a.pal.Dim("skipped "+s))
+		}
+		return fmt.Errorf("could not read the changes in %s: %w", scope, failed)
+	}
 
 	if a.output == "json" {
 		enc := json.NewEncoder(a.out)
