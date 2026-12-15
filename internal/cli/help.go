@@ -68,7 +68,9 @@ read is listed as "skipped" at the end.
 
 Next step: pass any line to "kubekaze why <kind>/<name>".
 
-Exit codes: 0 healthy, 3 problems found, 1 error. Use -o json for scripts.`,
+Exit codes: 0 healthy, 3 problems found, 1 error. An error includes expired
+credentials and a cluster that could not be read: that is never reported as
+healthy. Use -o json for scripts.`,
 		`  # what is unhealthy in the current namespace (and in the nodes)?
   kubekaze status
 

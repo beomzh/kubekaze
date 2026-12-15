@@ -38,55 +38,75 @@ are hidden. Exit code: 0 healthy, 3 problems found, 1 error.
 
 type listFn func() error
 
-func (a *app) collect(ctx context.Context, cs kubernetes.Interface, ns string, all bool) (status.Input, []string) {
+// The returned error is set when "no findings" must not be read as "healthy":
+// something failed for another reason than permissions, or nothing at all could
+// be listed.
+func (a *app) collect(ctx context.Context, cs kubernetes.Interface, ns string, all bool) (status.Input, []string, error) {
 	in := status.Input{Now: time.Now()}
 	var skipped []string
-	run := func(what string, fn listFn) {
-		if err := fn(); err != nil {
-			if apierrors.IsForbidden(err) {
-				skipped = append(skipped, what+" (forbidden)")
-				return
-			}
-			skipped = append(skipped, fmt.Sprintf("%s (%v)", what, err))
+	var failed, denied error
+	read := 0 // workload, pod and claim lists that worked
+	note := func(what string, err error) {
+		if apierrors.IsForbidden(err) {
+			skipped = append(skipped, what+" (forbidden)")
+			denied = err
+			return
+		}
+		skipped = append(skipped, fmt.Sprintf("%s (%v)", what, err))
+		// Expired or missing credentials explain every other failure.
+		if failed == nil || apierrors.IsUnauthorized(err) {
+			failed = err
 		}
 	}
+	run := func(what string, fn listFn) {
+		if err := fn(); err != nil {
+			note(what, err)
+		}
+	}
+	object := func(what string, fn listFn) {
+		if err := fn(); err != nil {
+			note(what, err)
+			return
+		}
+		read++
+	}
 	lo := metav1.ListOptions{}
-	run("pods", func() error {
+	object("pods", func() error {
 		l, err := cs.CoreV1().Pods(ns).List(ctx, lo)
 		if err == nil {
 			in.Pods = l.Items
 		}
 		return err
 	})
-	run("deployments", func() error {
+	object("deployments", func() error {
 		l, err := cs.AppsV1().Deployments(ns).List(ctx, lo)
 		if err == nil {
 			in.Deployments = l.Items
 		}
 		return err
 	})
-	run("statefulsets", func() error {
+	object("statefulsets", func() error {
 		l, err := cs.AppsV1().StatefulSets(ns).List(ctx, lo)
 		if err == nil {
 			in.StatefulSets = l.Items
 		}
 		return err
 	})
-	run("daemonsets", func() error {
+	object("daemonsets", func() error {
 		l, err := cs.AppsV1().DaemonSets(ns).List(ctx, lo)
 		if err == nil {
 			in.DaemonSets = l.Items
 		}
 		return err
 	})
-	run("jobs", func() error {
+	object("jobs", func() error {
 		l, err := cs.BatchV1().Jobs(ns).List(ctx, lo)
 		if err == nil {
 			in.Jobs = l.Items
 		}
 		return err
 	})
-	run("persistentvolumeclaims", func() error {
+	object("persistentvolumeclaims", func() error {
 		l, err := cs.CoreV1().PersistentVolumeClaims(ns).List(ctx, lo)
 		if err == nil {
 			in.PVCs = l.Items
@@ -124,13 +144,17 @@ func (a *app) collect(ctx context.Context, cs kubernetes.Interface, ns string, a
 		}
 		return err
 	}(); err != nil && (all || !apierrors.IsForbidden(err)) {
-		if apierrors.IsForbidden(err) {
-			skipped = append(skipped, "nodes (forbidden)")
-		} else {
-			skipped = append(skipped, fmt.Sprintf("nodes (%v)", err))
-		}
+		note("nodes", err)
 	}
-	return in, skipped
+	if failed == nil && read == 0 {
+		failed = denied
+	}
+	return in, skipped, failed
+}
+
+// notLoggedIn says what to do about rejected credentials.
+func notLoggedIn(err error) error {
+	return fmt.Errorf("the cluster rejected your credentials (%w); log in again (for example: oc login) or choose another context with kubekaze ctx", err)
 }
 
 func (a *app) runStatus(ctx context.Context) error {
@@ -146,8 +170,17 @@ func (a *app) runStatus(ctx context.Context) error {
 	if a.opts.AllNamespaces {
 		scope = "all namespaces"
 	}
-	in, skipped := a.collect(ctx, cs, ns, a.opts.AllNamespaces)
+	in, skipped, unchecked := a.collect(ctx, cs, ns, a.opts.AllNamespaces)
 	findings := status.Analyze(in)
+	if apierrors.IsUnauthorized(unchecked) {
+		return notLoggedIn(unchecked)
+	}
+	if len(findings) == 0 && unchecked != nil {
+		for _, s := range skipped {
+			fmt.Fprintln(a.err, a.pal.Dim("skipped "+s))
+		}
+		return fmt.Errorf("could not check %s, so this is not a healthy result: %w", scope, unchecked)
+	}
 
 	if a.output == "json" {
 		enc := json.NewEncoder(a.out)
@@ -159,7 +192,7 @@ func (a *app) runStatus(ctx context.Context) error {
 			return err
 		}
 	} else {
-		a.printFindings(findings, scope)
+		a.printFindings(findings, scope, len(skipped) > 0)
 	}
 	for _, s := range skipped {
 		fmt.Fprintln(a.err, a.pal.Dim("skipped "+s))
@@ -170,9 +203,14 @@ func (a *app) runStatus(ctx context.Context) error {
 	return nil
 }
 
-func (a *app) printFindings(findings []status.Finding, scope string) {
+// partial means some kinds could not be read, so "healthy" covers only the rest.
+func (a *app) printFindings(findings []status.Finding, scope string, partial bool) {
 	if len(findings) == 0 {
-		fmt.Fprintf(a.out, "%s Everything looks healthy in %s.\n", a.pal.Green("OK"), scope)
+		if partial {
+			fmt.Fprintf(a.out, "%s No problems found in what could be read in %s; see the skipped kinds.\n", a.pal.Green("OK"), scope)
+		} else {
+			fmt.Fprintf(a.out, "%s Everything looks healthy in %s.\n", a.pal.Green("OK"), scope)
+		}
 		if !a.opts.AllNamespaces {
 			// Only the current namespace (plus nodes) was checked; say so, because
 			// a healthy answer here says nothing about the rest of the cluster.

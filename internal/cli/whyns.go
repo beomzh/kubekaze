@@ -11,6 +11,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
@@ -104,6 +105,7 @@ type nsReport struct {
 	Conditions []nsConditionView `json:"conditions,omitempty"`
 	Remaining  map[string]int    `json:"remaining,omitempty"`
 	Findings   []status.Finding  `json:"findings,omitempty"` // an active namespace: what is unhealthy in it
+	Skipped    []string          `json:"skipped,omitempty"`  // kinds that could not be read
 	Causes     []why.Cause       `json:"causes"`
 	Healthy    bool              `json:"healthy"`
 }
@@ -206,7 +208,7 @@ func hasVerb(verbs metav1.Verbs, v string) bool {
 	return false
 }
 
-func (a *app) buildNsReport(ctx context.Context, cs kubernetes.Interface, ns *corev1.Namespace, now time.Time) *nsReport {
+func (a *app) buildNsReport(ctx context.Context, cs kubernetes.Interface, ns *corev1.Namespace, now time.Time) (*nsReport, error) {
 	r := &nsReport{Namespace: ns.Name, Phase: string(ns.Status.Phase)}
 	if r.Phase == "" {
 		r.Phase = "Active"
@@ -230,14 +232,21 @@ func (a *app) buildNsReport(ctx context.Context, cs kubernetes.Interface, ns *co
 		}
 		r.Causes = why.DiagnoseNamespace(why.NamespaceEvidence{Namespace: ns, Remaining: content.Remaining, Unavailable: content.Unavailable, APIServices: content.APIServices, Now: now})
 		r.Healthy = len(r.Causes) == 0
-		return r
+		return r, nil
 	}
 	// An active namespace: report what is unhealthy in it, like status does.
-	in, _ := a.collect(ctx, cs, ns.Name, false)
+	in, skipped, unchecked := a.collect(ctx, cs, ns.Name, false)
 	in.Nodes = nil
 	r.Findings = status.Analyze(in)
+	r.Skipped = skipped
 	r.Healthy = len(r.Findings) == 0
-	return r
+	if apierrors.IsUnauthorized(unchecked) {
+		return nil, notLoggedIn(unchecked)
+	}
+	if r.Healthy && unchecked != nil {
+		return nil, fmt.Errorf("could not check namespace %s, so this is not a healthy result: %w", ns.Name, unchecked)
+	}
+	return r, nil
 }
 
 // whyNamespaces explains one namespace, or every terminating one.
@@ -271,7 +280,11 @@ func (a *app) whyNamespaces(ctx context.Context, cs kubernetes.Interface, name s
 	now := time.Now()
 	reports := make([]*nsReport, 0, len(list))
 	for i := range list {
-		reports = append(reports, a.buildNsReport(ctx, cs, &list[i], now))
+		r, err := a.buildNsReport(ctx, cs, &list[i], now)
+		if err != nil {
+			return err
+		}
+		reports = append(reports, r)
 	}
 	if a.output == "json" {
 		enc := json.NewEncoder(a.out)
@@ -336,7 +349,10 @@ func (a *app) printNsReport(r *nsReport) {
 	}
 	fmt.Fprintln(a.out)
 	if r.Phase == "Active" {
-		a.printFindings(r.Findings, r.Namespace)
+		a.printFindings(r.Findings, r.Namespace, len(r.Skipped) > 0)
+		for _, s := range r.Skipped {
+			fmt.Fprintln(a.err, a.pal.Dim("skipped "+s))
+		}
 		return
 	}
 	if r.Healthy {
