@@ -6,6 +6,15 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-22 (not released, no tag; ships with the next minor release, 0.8.0)
+
+Impact: required. Secrets that were shown before are now masked.
+
+### Security
+- Masking now also covers `DB_PASS=...`, `--password VALUE` and `--token VALUE`, quoted values with spaces, URLs with an empty user or an `@` in the password, `Authorization: Token ...`, and OpenShift (`sha256~`), GitHub fine-grained, Slack and `sk-` tokens.
+- Masking now applies to the messages of events and status conditions in `events`, `why`, `status` and `changes` (text and JSON), not only to log lines. `events`, `status` and `changes` gained `--no-redact`.
+- It is pattern matching and cannot recognise every secret.
+
 ## [0.7.1] - 2026-12-15 (not released, no tag; ships with the next minor release, 0.8.0)
 
 Impact: required. A cluster that could not be read is no longer reported as healthy.

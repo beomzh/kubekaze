@@ -221,6 +221,7 @@ func loadNodeEvents(ctx context.Context, cs kubernetes.Interface, name string) m
 }
 
 func (a *app) emitNodeReports(reports []*nodeReport, single bool) error {
+	a.mask(reports)
 	if a.output == "json" {
 		enc := json.NewEncoder(a.out)
 		enc.SetIndent("", "  ")

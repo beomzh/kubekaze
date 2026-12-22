@@ -30,6 +30,7 @@ type app struct {
 	pal  term.Palette
 
 	output      string
+	noRedact    bool // --no-redact: show messages as the cluster wrote them
 	interactive bool // stdin and stdout are terminals
 	parsed      bool // arguments and flags were accepted
 

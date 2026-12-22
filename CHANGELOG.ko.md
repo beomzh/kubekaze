@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-22 (미배포, 태그 없음. 다음 마이너 0.8.0에 포함)
+
+영향도: required. 전에는 보이던 비밀값이 이제 가려집니다.
+
+### 보안
+- `DB_PASS=...`, `--password 값`과 `--token 값`, 공백이 든 따옴표 값, 사용자 이름이 비었거나 비밀번호에 `@`가 든 URL, `Authorization: Token ...`, OpenShift(`sha256~`)·GitHub fine-grained·Slack·`sk-` 토큰도 가립니다.
+- 로그 줄뿐 아니라 `events`, `why`, `status`, `changes`의 이벤트·상태 메시지도 가립니다(텍스트와 JSON). `events`, `status`, `changes`에 `--no-redact`가 생겼습니다.
+- 패턴 비교 방식이라 모든 비밀값을 알아보지는 못합니다.
+
 ## [0.7.1] - 2026-12-15 (미배포, 태그 없음. 다음 마이너 0.8.0에 포함)
 
 영향도: required. 읽지 못한 클러스터를 더 이상 정상이라고 하지 않습니다.

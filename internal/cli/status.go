@@ -21,7 +21,7 @@ import (
 const exitProblems = 3
 
 func (a *app) newStatusCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show only what is unhealthy in a namespace or the whole cluster",
 		Long: `Show only what is unhealthy: failing pods, workloads below their desired
@@ -34,6 +34,8 @@ are hidden. Exit code: 0 healthy, 3 problems found, 1 error.
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return a.runStatus(cmd.Context()) },
 	}
+	a.noRedactFlag(cmd)
+	return cmd
 }
 
 type listFn func() error
@@ -182,6 +184,7 @@ func (a *app) runStatus(ctx context.Context) error {
 		return fmt.Errorf("could not check %s, so this is not a healthy result: %w", scope, unchecked)
 	}
 
+	a.mask(findings)
 	if a.output == "json" {
 		enc := json.NewEncoder(a.out)
 		enc.SetIndent("", "  ")
