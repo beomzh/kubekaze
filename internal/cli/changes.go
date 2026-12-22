@@ -15,6 +15,7 @@ import (
 
 	"github.com/beomzh/kubekaze/internal/changes"
 	"github.com/beomzh/kubekaze/internal/events"
+	"github.com/beomzh/kubekaze/internal/redact"
 )
 
 func (a *app) newChangesCmd() *cobra.Command {
@@ -26,6 +27,7 @@ func (a *app) newChangesCmd() *cobra.Command {
 		RunE:  func(cmd *cobra.Command, args []string) error { return a.runChanges(cmd.Context(), since) },
 	}
 	cmd.Flags().StringVar(&since, "since", since, "how far back to look (30m, 2h, 1d)")
+	a.noRedactFlag(cmd)
 	return cmd
 }
 
@@ -181,6 +183,7 @@ func (a *app) runChanges(ctx context.Context, since string) error {
 		return fmt.Errorf("could not read the changes in %s: %w", scope, failed)
 	}
 
+	a.mask(found)
 	if a.output == "json" {
 		enc := json.NewEncoder(a.out)
 		enc.SetIndent("", "  ")
@@ -229,4 +232,15 @@ func (a *app) printChanges(found []changes.Change, now time.Time) {
 		rows = append(rows, r)
 	}
 	table(a.out, header, rows)
+}
+
+// mask hides secrets in a report unless --no-redact was given.
+func (a *app) mask(report any) {
+	if !a.noRedact {
+		redact.All(report)
+	}
+}
+
+func (a *app) noRedactFlag(cmd *cobra.Command) {
+	cmd.Flags().BoolVar(&a.noRedact, "no-redact", false, "do not mask secrets in messages")
 }

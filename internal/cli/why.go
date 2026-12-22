@@ -39,7 +39,7 @@ func (a *app) newWhyCmd() *cobra.Command {
 kubekaze gathers the pod's state, the last termination reason, its events,
 the owner chain, recent rollouts and the tail of the failing container's log
 (the previous run when it restarted), then ranks suspected causes with rules.
-Log lines have common secrets masked unless --no-redact is given.
+Common secrets in messages and log lines are masked unless --no-redact is given.
 
   kubekaze why api-7d9f
   kubekaze why deploy/api
@@ -64,7 +64,7 @@ are not created (quota, missing ServiceAccount, admission or security policy).`,
 		},
 	}
 	fl := cmd.Flags()
-	fl.BoolVar(&f.noRedact, "no-redact", false, "do not mask secrets in log lines")
+	fl.BoolVar(&f.noRedact, "no-redact", false, "do not mask secrets in messages and log lines")
 	fl.IntVar(&f.logLines, "log-lines", 15, "number of log lines to include")
 	fl.IntVar(&f.max, "max-pods", 3, "for a workload: how many unhealthy pods to explain")
 	return cmd
@@ -106,6 +106,7 @@ func (a *app) runWhy(ctx context.Context, ref string, f whyFlags) error {
 	if err != nil {
 		return err
 	}
+	a.noRedact = f.noRedact
 	ns, err := a.opts.ResolvedNamespace()
 	if err != nil {
 		return err
@@ -194,6 +195,7 @@ func (a *app) runWhy(ctx context.Context, ref string, f whyFlags) error {
 		}
 		reports = append(reports, r)
 	}
+	a.mask(reports)
 	if a.output == "json" {
 		enc := json.NewEncoder(a.out)
 		enc.SetIndent("", "  ")

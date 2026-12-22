@@ -286,6 +286,7 @@ func (a *app) whyNamespaces(ctx context.Context, cs kubernetes.Interface, name s
 		}
 		reports = append(reports, r)
 	}
+	a.mask(reports)
 	if a.output == "json" {
 		enc := json.NewEncoder(a.out)
 		enc.SetIndent("", "  ")

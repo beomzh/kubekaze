@@ -62,6 +62,7 @@ Kubernetes keeps events for about an hour by default.`,
 	fl.BoolVar(&f.summary, "summary", false, "one line per namespace instead of events")
 	fl.BoolVar(&f.noCollapse, "no-collapse", false, "do not fold repeated events")
 	fl.BoolVarP(&f.watch, "watch", "w", false, "keep watching for new events")
+	a.noRedactFlag(cmd)
 	return cmd
 }
 
@@ -189,6 +190,7 @@ func (a *app) runEvents(ctx context.Context, f eventsFlags) error {
 	if !f.noCollapse {
 		rows = events.Collapse(rows)
 	}
+	a.mask(rows) // after collapsing, so that different messages stay apart
 
 	if f.summary {
 		return a.printSummary(rows)
@@ -312,6 +314,7 @@ func (a *app) watchEvents(ctx context.Context, cs kubernetes.Interface, namespac
 			filter.Now = time.Now()
 			got := filter.Apply([]events.Row{events.FromCore(*ce)})
 			sort.Slice(got, func(i, j int) bool { return got[i].Last.Before(got[j].Last) })
+			a.mask(got)
 			for _, r := range got {
 				cells := a.eventCells(r, showNS, time.Now())
 				var parts []string
